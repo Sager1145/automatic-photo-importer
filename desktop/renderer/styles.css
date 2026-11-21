@@ -1710,6 +1710,11 @@ html[data-boot=reveal] .main-content{animation:boot-rise 300ms var(--ease-out) b
 .browser-editor.is-dragging .browser-block-path{border-color:var(--accent-fill);background:var(--accent-soft)}
 .browser-path-slot.is-drop-target{border-left:3px solid var(--accent-fill)}
 .browser-path-slot button{display:inline-flex;align-items:center;gap:.3rem;cursor:grab}.browser-path-slot button svg{flex:none;opacity:.85}
+/* The level card: the block button fills the slot; an X in the top-right corner removes it. */
+.browser-path-card{position:relative;width:100%}
+.browser-path-remove{position:absolute;top:3px;right:3px;width:18px;height:18px;min-height:0!important;padding:0!important;border-radius:50%!important;background:var(--fill-2)!important;color:var(--label-secondary);border:1px solid var(--separator)!important;cursor:pointer!important;display:inline-flex!important;align-items:center;justify-content:center;opacity:.75}
+.browser-path-remove:hover{background:var(--danger-soft,var(--fill-1))!important;color:var(--danger,var(--label));opacity:1;border-color:var(--separator-strong)!important}
+.browser-path-remove svg{opacity:1!important}
 .browser-palette{display:flex;gap:.3rem;flex-wrap:wrap}
 /* A USB camera that is connected but cannot be read, or read only in part: what to do about it. */
 .camera-notice{display:flex;align-items:flex-start;gap:.5rem;margin:0 0 .7rem;padding:.6rem .8rem;border-radius:var(--radius-md);background:var(--warning-soft);border:1px solid var(--warning-border);font-size:var(--text-footnote)}
@@ -1731,11 +1736,17 @@ html[data-boot=reveal] .main-content{animation:boot-rise 300ms var(--ease-out) b
 /* A field: a grip to drag it onto the levels, its name, and + to add it last. */
 .browser-field-chip{display:inline-flex;align-items:center;gap:.15rem;min-height:var(--control-height-sm);padding:0 .2rem 0 .1rem;border-radius:var(--radius-capsule);background:var(--fill-3);border:1px solid var(--separator);font-size:var(--text-footnote);font-weight:550;cursor:grab;user-select:none}
 .browser-field-chip:hover{border-color:var(--separator-strong)}.browser-field-chip:active{cursor:grabbing}
+/* A field already on the levels: dimmed and inert — cannot be added again or dragged in. */
+.browser-field-chip.is-used{opacity:.45;cursor:not-allowed;background:var(--fill-4)}
+.browser-field-chip.is-used:hover{border-color:var(--separator)}
+.browser-field-chip.is-used .browser-grip{color:var(--label-secondary)}
+.browser-field-chip.is-used .browser-field-add{background:var(--fill-2);color:var(--label-secondary);cursor:not-allowed;filter:none}
 .browser-grip{display:inline-flex;align-items:center;padding:0 .1rem;color:var(--label-secondary)}
 .browser-field-chip:hover .browser-grip{color:var(--label)}
 .browser-field-name{padding:0 .25rem}
 .browser-field-add{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;padding:0;border-radius:50%;background:var(--accent-fill);color:var(--on-accent);cursor:pointer}
 .browser-field-add:hover{filter:brightness(1.08)}
+.browser-field-add:disabled{background:var(--fill-2);color:var(--label-secondary);cursor:not-allowed;filter:none}
 /* Date tree rows: indent and an arrow that opens the rows below. */
 /* A tree row with only some of the rows below it chosen: striped, beside a full highlight for a chosen row. */
 .browser-row.is-partial{background:repeating-linear-gradient(135deg,var(--accent-soft) 0 6px,transparent 6px 12px);box-shadow:inset 3px 0 color-mix(in srgb,var(--accent-fill) 55%,transparent)}.browser-row.is-partial.is-picked{box-shadow:inset 3px 0 color-mix(in srgb,var(--accent-fill) 55%,transparent),inset 0 0 0 1px var(--accent-border)}
@@ -1765,6 +1776,13 @@ html[data-boot=reveal] .main-content{animation:boot-rise 300ms var(--ease-out) b
 .browser-menu-check{display:inline-flex;align-items:center;justify-content:center;width:16px;flex:none;color:var(--accent)}.browser-menu-item.is-danger .browser-menu-check{color:inherit}
 .browser-menu hr{border:0;border-top:1px solid var(--separator);margin:.3rem 0}
 .browser-menu .browser-date-toggles{padding:.1rem .5rem .35rem}.browser-menu .browser-date-toggles button{min-height:24px}
+/* A photo row's own menu: position:fixed at the pointer, floats above the list; shares the menu-item look. */
+.browser-row-menu{min-width:220px;padding:.3rem;border-radius:var(--radius-md);background:var(--surface,var(--fill-1));border:1px solid var(--separator-strong);box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.browser-row-menu .browser-menu-item{min-height:30px}
+.browser-row-menu .browser-menu-item small{margin-left:auto;color:var(--label-secondary);font-size:var(--text-caption);font-weight:600}
+.browser-row-menu hr{border:0;border-top:1px solid var(--separator);margin:.25rem 0}
+/* A short status note under the list: the last Copy or Reveal result, hides itself after a few seconds. */
+.browser-row-note{margin:.3rem .5rem 0;padding:.3rem .5rem;border-radius:var(--radius-sm);background:var(--accent-soft);color:var(--label);font-size:var(--text-caption)}
 /* The results (ResultsPane.tsx), like Lightroom's grid: a header with the count, check-all, sort and the drag-out handle; the
  * list fills the pane, the picked file's details beside it. */
 .browser-results{display:flex;flex-direction:column;min-width:0;min-height:100px;height:420px;border:1px solid var(--separator);border-radius:var(--radius-md);overflow:hidden;background:var(--surface)}

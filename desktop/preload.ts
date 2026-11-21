@@ -12,6 +12,7 @@ contextBridge.exposeInMainWorld('importer',{
  catalogFacets:(query:CatalogQuery,field:CategoryField)=>ipcRenderer.invoke('importer:catalogFacets',query,field),
  catalogStatus:(libraryId:string)=>ipcRenderer.invoke('importer:catalogStatus',libraryId),
  catalogResolve:(libraryId:string,fileId:string)=>ipcRenderer.invoke('importer:catalogResolve',libraryId,fileId),
+ copyFilePaths:(libraryId:string,fileIds:string[]):Promise<number>=>ipcRenderer.invoke('importer:copyFilePaths',libraryId,fileIds),
  prepareDrag:(request:DragRequest):Promise<PreparedDrag>=>ipcRenderer.invoke('importer:prepareDrag',request),
  // A send, not an invoke: main must start the system drag while the pointer is still held.
  startDrag:(token:string,icon:string)=>ipcRenderer.send('importer:startDrag',token,icon),

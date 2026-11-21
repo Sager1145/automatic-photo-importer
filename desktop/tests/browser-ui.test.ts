@@ -12,6 +12,7 @@ import {defaultConfiguration,addBlock,createBlock,blockLabels,changeBlockKind,un
 import {paneHeights,minWorkspaceHeight,heightHandle,minContentHeight,minResultsHeight,editorHeight,editorShare,minEditorHeight,minEditingWorkspaceHeight,editingResultsHeight} from '../renderer/browser/HorizontalStrip';
 import {nextSelectIndex,rendererPlatform,selectKeyDown} from '../renderer/browser/select-keys';
 import {AddColumn,ColumnMenu} from '../renderer/browser/ColumnMenu';
+import {RowContextMenu,readRowFormats} from '../renderer/browser/RowContextMenu';
 import type {BrowserAPI} from '../renderer/browser/api';
 import type {CatalogRow,CatalogLibrary,Filter} from '../catalog/types';
 import type {Language} from '../shared';
@@ -26,10 +27,50 @@ test('editor supplies drag insertion plus labeled keyboard add, move, remove and
  assert.match(html,/data-testid="date-level-toggles"><button type="button" aria-pressed="true">Year<\/button><button type="button" aria-pressed="true">Month<\/button><button type="button" aria-pressed="true">Day<\/button>/);
  assert.match(render(createElement(HierarchyEditor,{configuration:{...c,blocks:[createBlock('format')]},onChange:()=>{}})),/Media kind/);
 });
+test('a level card carries its own X to drop it, and a field already on the levels is dimmed and cannot be added or dragged again',()=>{
+ const c=defaultConfiguration();let last:typeof c|undefined;const html=render(createElement(HierarchyEditor,{configuration:c,onChange:next=>{last=next;}}));
+ // Every level card has its own X with the field name, so each one can be dropped on its own.
+ for(const kind of c.blocks.map(b=>b.kind))assert.match(html,new RegExp(`data-testid="hierarchy-block-remove"[^>]*aria-label="Remove block: ${blockLabels[kind]}"`),`remove-${kind}`);
+ // Every field already on the levels is marked used, has aria-disabled, is not draggable, and its + is disabled.
+ for(const kind of c.blocks.map(b=>b.kind))assert.match(html,new RegExp(`<div class="browser-field-chip is-used" data-block-kind="${kind}" data-used="true" aria-disabled="true"`),`chip-${kind}-used`);
+ assert.match(html,/<div class="browser-field-chip is-used" data-block-kind="date" data-used="true" aria-disabled="true" title="Already in the levels"/);
+ assert.ok(html.includes('aria-label="Add block: Date" title="Already in the levels"'),'the + for a used field is disabled and says why');
+ // A field not on the levels keeps its drag and its + enabled, with the drag hint back.
+ assert.match(html,/<div class="browser-field-chip " data-block-kind="name" draggable="true"[^>]*title="Drag onto the levels to insert it there\."/);
+ assert.ok(html.includes('aria-label="Add block: Name" title="Add as the last level"'),'a free field keeps its + enabled');
+ // The data model still allows repeated blocks (presets may insert them); the UI is what prevents a duplicate from the Fields row.
+ assert.equal(addBlock(c,'date',0).blocks.filter(b=>b.kind==='date').length,2,'addBlock itself keeps repeated kinds for presets and manual edits');
+ assert.ok(!last,'the editor renders without calling onChange');
+});
+test('the row menu shows Reveal plus only the Copy actions the row actually carries, in a sensible order',()=>{
+ const baseRow:CatalogRow={fileId:'f',libraryId:'l',relativePath:'a.jpg',parentPath:'',name:'_Z624050.JPG',mediaKind:'JPEG',extension:'jpg',size:'10',metadataStatus:'ready',values:{metadataStatus:'ready'},placement:{status:'inPlace',actualRelativePath:'a.jpg',rulesScope:'r'},companionCount:0};
+ const paired={...baseRow,pairedRaw:{fileId:'r',name:'_Z624050.NEF',extension:'nef',size:'40'}};
+ const rawOnly:CatalogRow={...baseRow,fileId:'r',name:'_Z624050.NEF',mediaKind:'RAW',extension:'nef'};
+ const jpegOnly=baseRow;
+ // Paired JPEG + RAW: all three Copy actions, Copy both first, each with the right extension tag.
+ const pairedHtml=render(createElement(RowContextMenu,{row:paired,formats:readRowFormats(paired),x:0,y:0,hasCopy:true,onReveal:()=>{},onCopy:()=>{},onClose:()=>{}}));
+ assert.match(pairedHtml,/data-testid="row-context-reveal"/);assert.match(pairedHtml,/Show in file manager/);
+ assert.match(pairedHtml,/data-testid="row-context-copy-both"/);assert.match(pairedHtml,/data-testid="row-context-copy-raw"[^<]*<svg[^]*?<\/svg>Copy RAW<small>NEF<\/small>/);assert.match(pairedHtml,/data-testid="row-context-copy-rendered"[^<]*<svg[^]*?<\/svg>Copy JPEG<small>JPG<\/small>/);
+ // The order: Reveal, then Copy both, then Copy RAW, then Copy JPEG.
+ const order=['row-context-reveal','row-context-copy-both','row-context-copy-raw','row-context-copy-rendered'].map(id=>pairedHtml.indexOf(id));
+ for(let i=1;i<order.length;i++)assert.ok(order[i]!>order[i-1]!,`row menu order breaks at ${i}`);
+ // JPEG without a paired RAW: only Copy JPEG (no Copy RAW, no Copy both).
+ const jpegHtml=render(createElement(RowContextMenu,{row:jpegOnly,formats:readRowFormats(jpegOnly),x:0,y:0,hasCopy:true,onReveal:()=>{},onCopy:()=>{},onClose:()=>{}}));
+ assert.match(jpegHtml,/data-testid="row-context-copy-rendered"/);assert.doesNotMatch(jpegHtml,/row-context-copy-raw|row-context-copy-both/);
+ // RAW on its own: only Copy RAW.
+ const rawHtml=render(createElement(RowContextMenu,{row:rawOnly,formats:readRowFormats(rawOnly),x:0,y:0,hasCopy:true,onReveal:()=>{},onCopy:()=>{},onClose:()=>{}}));
+ assert.match(rawHtml,/data-testid="row-context-copy-raw"/);assert.doesNotMatch(rawHtml,/row-context-copy-rendered|row-context-copy-both/);
+ // The HEIF variant renames the rendered action from "Copy JPEG" to "Copy HEIF".
+ const heif=render(createElement(RowContextMenu,{row:{...baseRow,mediaKind:'HEIF',extension:'heic',name:'x.heic'},formats:readRowFormats({...baseRow,mediaKind:'HEIF',extension:'heic',name:'x.heic'}),x:0,y:0,hasCopy:true,onReveal:()=>{},onCopy:()=>{},onClose:()=>{}}));
+ assert.match(heif,/data-testid="row-context-copy-rendered"[^]*>Copy HEIF/);
+ // hasCopy off (no copyFilePaths or offline): Reveal still shows, Copy items are hidden.
+ const noCopy=render(createElement(RowContextMenu,{row:paired,formats:readRowFormats(paired),x:0,y:0,hasCopy:false,onReveal:()=>{},onCopy:()=>{},onClose:()=>{}}));
+ assert.match(noCopy,/data-testid="row-context-reveal"/);assert.doesNotMatch(noCopy,/row-context-copy-/);
+});
 test('one view panel holds the levels, fields, presets and a single-row save form',()=>{
  const c=defaultConfiguration();const html=render(createElement(HierarchyEditor,{configuration:{...c,presets:[{id:'preset-mine',name:'Mine',blocks:c.blocks}]},onChange:()=>{}}));
  assert.equal(html.match(/<details/g)?.length,1,'presets and the hierarchy share one disclosure');
- for(const part of ['data-testid="hierarchy-clear"','data-testid="browser-presets"','builtin-aperture-date-format-camera','data-preset-id="preset-mine"','Rename: Mine','Save current view','Restore default view','Drag a field by its grip onto the levels','browser-grip','class="browser-field-add" aria-label="Add block: Date"','data-testid="hierarchy-editor-toggle"','Edit levels'])assert.ok(html.includes(part),part);
+ for(const part of ['data-testid="hierarchy-clear"','data-testid="browser-presets"','builtin-aperture-date-format-camera','data-preset-id="preset-mine"','Rename: Mine','Save current view','Restore default view','Drag a field by its grip onto the levels','browser-grip','class="browser-field-add" aria-label="Add block: Name"','data-testid="hierarchy-editor-toggle"','Edit levels'])assert.ok(html.includes(part),part);
  assert.ok(!html.includes('data-preset-id="builtin-aperture"'),'single fields are the field row, not presets');
  assert.match(html,/<form class="browser-preset-save">[^]*Preset name[^]*<input[^]*Save current view[^]*Restore default view[^]*<\/form>/,'name, save and restore on one form row');
 });

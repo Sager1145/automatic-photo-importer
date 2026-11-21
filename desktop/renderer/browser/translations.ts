@@ -27,6 +27,17 @@ Options for level {index}: {field}|第 {index} 层选项：{field}|第 {index} �
 Click to set its options; drag to move it.|点击设置选项；拖动可调整位置。|點按以設定選項；拖移可調整位置。|クリックでオプションを設定、ドラッグで移動します。
 Drag a field by its grip onto the levels to insert it there, or click its + to add it last. Click a preset to use it. Files always come last.|按住字段的拖动条拖到层级中即可插入到该位置，或点击它的 + 添加到最后。点击预设会直接使用。文件始终在最后。|按住欄位的拖移把手拖到層級中即可插入到該位置，或點按它的 + 加到最後。點按預設會直接使用。檔案一律在最後。|項目のつまみをドラッグして階層に重ねるとその位置に挿入、＋をクリックすると最後に追加します。プリセットをクリックするとその表示を使います。ファイルは常に最後です。
 Drag onto the levels to insert it there.|拖到层级中即可插入到该位置。|拖到層級中即可插入到該位置。|階層にドラッグするとその位置に挿入します。
+Already in the levels|已在层级中|已在層級中|すでに階層にあります
+Show in file manager|在文件管理器中显示|在檔案管理員中顯示|ファイルマネージャーで表示
+Copy RAW|复制 RAW|複製 RAW|RAW をコピー
+Copy JPEG|复制 JPEG|複製 JPEG|JPEG をコピー
+Copy HEIF|复制 HEIF|複製 HEIF|HEIF をコピー
+Copy both RAW and JPEG|同时复制 RAW 和 JPEG|同時複製 RAW 和 JPEG|RAW と JPEG をまとめてコピー
+Photo actions: {name}|{name} 的照片操作|{name} 的照片動作|{name} の写真アクション
+{count} file paths copied|已复制 {count} 个文件路径|已複製 {count} 個檔案路徑|{count} 件のファイルパスをコピーしました
+Could not read the files to copy.|无法读取要复制的文件。|無法讀取要複製的檔案。|コピーするファイルを読み取れませんでした。
+Could not copy: {error}|无法复制：{error}|無法複製：{error}|コピーできませんでした：{error}
+Could not open the file: {error}|无法打开文件：{error}|無法開啟檔案：{error}|ファイルを開けませんでした：{error}
 Add as the last level|添加为最后一层|加為最後一層|最後の階層に追加
 Click to use this view; drag to insert its levels.|点击使用此视图；拖动可插入其层级。|點按以使用此檢視；拖移可插入其層級。|クリックでこの表示を使い、ドラッグでその階層を挿入します。
 Name this view to reuse it|为此视图命名以便重复使用|為此檢視命名以便重複使用|この表示に名前を付けて再利用
