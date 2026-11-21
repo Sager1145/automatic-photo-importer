@@ -3,7 +3,7 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { activityTargets, computeRates, createDriveSampler, parseDiskMap, parseStatistics, startActivityLoop, wholeDisk, wholeDisks, type Counters } from '../platform/drive-activity';
+import { activityTargets, computeRates, createDriveSampler, parseDiskMap, parseLinuxDiskstats, parseStatistics, parseWindowsDiskCounters, startActivityLoop, wholeDisk, wholeDisks, type Counters } from '../platform/drive-activity';
 import { DriveActivityMeter, SidebarSources, totalDriveActivity } from '../renderer/RootApp';
 import { I18nProvider, languages, createTranslator } from '../renderer/i18n';
 import type { AppState, DriveActivity } from '../shared';
@@ -47,10 +47,21 @@ test('rates between two real readings are within range', () => {
 const zero: Counters = { readBytes: 0, writeBytes: 0, readOps: 0, writeOps: 0, readNs: 0, writeNs: 0 };
 test('utilization is busy time over wall time, capped at 100%, with MB/s and IOPS from the deltas', () => {
   const rates = computeRates(zero, { readBytes: 50e6, writeBytes: 20e6, readOps: 300, writeOps: 100, readNs: 0.25e9, writeNs: 0.25e9 }, 2)!;
-  assert.deepEqual(rates, { utilization: 25, readBps: 25e6, writeBps: 10e6, iops: 200 });
+  assert.deepEqual(rates, { utilization: 25, readBps: 25e6, writeBps: 10e6, iops: 200, wallBusyMeasured: false });
   assert.equal(computeRates(zero, { ...zero, readNs: 5e9 }, 1)!.utilization, 100);
   assert.equal(computeRates({ ...zero, readBytes: 10 }, zero, 1), undefined);
   assert.equal(computeRates(zero, zero, 0), undefined);
+});
+test('utilization prefers wallBusyNs when the platform reports it, instead of the concurrency-inflated service-time sum', () => {
+  // Service-time formula would say 1000% (ten concurrent 1-second requests over one wall second); wallBusyNs says 300 ms, so 30%.
+  const a: Counters = { ...zero };
+  const b: Counters = { readBytes: 10e6, writeBytes: 0, readOps: 1000, writeOps: 0, readNs: 10e9, writeNs: 0, wallBusyNs: 0.3e9 };
+  const rates = computeRates({ ...a, wallBusyNs: 0 }, b, 1)!;
+  assert.equal(rates.utilization, 30);
+  assert.equal(rates.wallBusyMeasured, true);
+  // Without wallBusyNs on both sides (counters reset, or a platform that does not report it), the fallback stays at 100%.
+  assert.equal(computeRates(zero, b, 1)!.wallBusyMeasured, false);
+  assert.equal(computeRates(zero, b, 1)!.utilization, 100);
 });
 
 test('the sampler needs two readings, keeps a bounded history and reads media only when needed', async () => {
@@ -67,6 +78,43 @@ test('the sampler needs two readings, keeps a bounded history and reads media on
   assert.equal(calls.filter(Boolean).length, 1, 'one media listing, the rest are plain');
 });
 
+test('linux /proc/diskstats carries io_ticks as wallBusyNs; an older short line keeps wallBusyNs undefined', () => {
+  // Field 13 (io_ticks, ms) → wallBusyNs = 420 ms = 0.42e9 ns.
+  const long = ' 8  0 sda 100 0 2048 50 60 0 4096 70 0 420 490';
+  const { sda } = Object.fromEntries(parseLinuxDiskstats(long));
+  assert.equal(sda?.wallBusyNs, 0.42e9);
+  // Short line (pre-io_ticks kernels) has no io_ticks, so wallBusyNs stays undefined and computeRates uses the fallback.
+  const short = ' 8  0 sdb 100 0 2048 50 60 0 4096 70 0';
+  assert.equal(parseLinuxDiskstats(short).get('sdb')?.wallBusyNs, undefined);
+});
+test('windows perf counters derive wallBusyNs by subtracting PercentIdleTime from Timestamp_Sys100NS', () => {
+  // Elapsed timestamp 10 000 000 (= 1 s in 100 ns units); 6 000 000 of that idle → busy = 4 000 000 × 100 ns = 0.4 s.
+  const json = JSON.stringify([{ Name: '0 C:', DiskReadBytesPersec: 0, DiskWriteBytesPersec: 0, DiskReadsPersec: 0, DiskWritesPersec: 0, PercentDiskReadTime: 0, PercentDiskWriteTime: 0, PercentIdleTime: 6_000_000, Timestamp_Sys100NS: 10_000_000 }]);
+  assert.equal(parseWindowsDiskCounters(json).get('C:')?.wallBusyNs, 0.4e9);
+});
+test('sub-sampling counts only sub-intervals with new ops as wall-busy, so a drive that is almost idle no longer reads 100%', async () => {
+  // A workload that would peg the old service-time formula at 100% (readNs grows beyond wall time from concurrency) but has
+  // new ops in only two of the three sub-intervals — so the honest wall-busy fraction is ≈ 66%, not 100%.
+  let probe = 0, clock = 0;
+  const readings: Counters[] = [
+    { readBytes: 0,     writeBytes: 0, readOps: 0,  writeOps: 0, readNs: 0,     writeNs: 0 },
+    { readBytes: 1024,  writeBytes: 0, readOps: 2,  writeOps: 0, readNs: 0.5e9, writeNs: 0 },  // ops land in sub-interval 1
+    { readBytes: 1024,  writeBytes: 0, readOps: 2,  writeOps: 0, readNs: 0.5e9, writeNs: 0 },  // sub-interval 2 idle
+    { readBytes: 2048,  writeBytes: 0, readOps: 4,  writeOps: 0, readNs: 5e9,   writeNs: 0 },  // sub-interval 3 busy (concurrent: readNs grows huge)
+  ];
+  const sampler = createDriveSampler({ now: () => clock, counters: async () => new Map([['disk0', readings[probe++]!]]), subSamples: 4, subSampleMs: 250, sleep: async ms => { clock += ms; } });
+  sampler.setTargets({ vol: ['disk0'] });
+  await sampler.sample();  // first call just seeds previous (consumes readings[0..3])
+  probe = 0;
+  // Second tick: no change anywhere — all four readings identical.
+  const quiet: Counters = { readBytes: 2048, writeBytes: 0, readOps: 4, writeOps: 0, readNs: 5e9, writeNs: 0 };
+  const idle = createDriveSampler({ now: () => clock, counters: async () => new Map([['disk0', quiet]]), subSamples: 4, subSampleMs: 250, sleep: async ms => { clock += ms; } });
+  idle.setTargets({ vol: ['disk0'] });
+  clock = 0; await idle.sample();
+  clock += 1000;
+  const result = (await idle.sample())['vol']!;
+  assert.equal(result.utilization, 0, 'no new ops in any sub-interval → 0% busy, even though readNs is huge');
+});
 test('targets map sources and destinations to whole disks through their volume', () => {
   const volumes = [{ path: '/', physicalId: 'disk0' }, { path: '/Volumes/A006', physicalId: 'disk6' }, { path: '/Volumes/Pair', physicalId: 'disk4+disk5' }];
   const targets = activityTargets(volumes, [

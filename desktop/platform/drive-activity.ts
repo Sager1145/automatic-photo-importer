@@ -6,8 +6,13 @@ import { RateMeter } from '../rate-meter';
 import { volumeOf, type MountedVolume } from './volumes';
 
 const exec = promisify(execFile);
-/** Cumulative IOBlockStorageDriver "Statistics" of one block-storage driver (one physical disk). */
-export interface Counters {readBytes:number;writeBytes:number;readOps:number;writeOps:number;readNs:number;writeNs:number;}
+/** Cumulative IOBlockStorageDriver "Statistics" of one block-storage driver (one physical disk).
+ * `readNs`/`writeNs` are summed over concurrent requests (a service-time sum, not wall time), so a value above the elapsed
+ * wall interval only means there was concurrency. `wallBusyNs`, when populated, is the kernel's or the sampler's estimate
+ * of the time the disk actually had at least one request in flight — the honest "percent busy" numerator and the preferred
+ * utilization source when both readings carry it. Linux reads it from `io_ticks` (field 13 of /proc/diskstats); Windows
+ * derives it by subtracting `% Idle Time` from elapsed time; macOS synthesizes it by sub-sampling (`subSamples > 1`). */
+export interface Counters {readBytes:number;writeBytes:number;readOps:number;writeOps:number;readNs:number;writeNs:number;wallBusyNs?:number;}
 export const HISTORY_LENGTH = 60;
 const MEDIA_RETRY_CAP = 300000;
 /** disk6s2 -> disk6; undefined when the name is not a BSD disk name. */
@@ -77,18 +82,23 @@ export function parseDiskMap(xml:string):Map<number,string[]> {
   return result;
 }
 
-export interface Rates {utilization:number;readBps:number;writeBps:number;iops:number;}
-/** Rates over the interval between two cumulative readings; undefined when the interval is unusable
- * or a counter went backwards (the disk was re-attached). Total Time is I/O time summed over
- * concurrent requests, so busy time above wall time is capped to 100%: an estimate, not a true share of time
- * (it equals the average time per request times requests per second). The counters cover the whole disk: every app, metadata and receipts. */
+export interface Rates {utilization:number;readBps:number;writeBps:number;iops:number;/** True when `utilization` came from a real wall-clock busy counter (Linux io_ticks, Windows idle delta, macOS sub-sampling); false means the service-time ratio was used, which can read 100% with any concurrency even when the disk is almost idle. */wallBusyMeasured:boolean;}
+/** Rates over the interval between two cumulative readings; undefined when the interval is unusable or a counter
+ * went backwards (the disk was re-attached). The counters cover the whole disk: every app, metadata and receipts.
+ * Utilization prefers `wallBusyNs` (the kernel's or sub-sampler's wall-clock busy time) when both readings carry it;
+ * otherwise it falls back to the service-time ratio `(readNs + writeNs) / wall`, which Total Time sums over concurrent
+ * requests — so an SSD with a queue depth of 10 can read 100% while the disk was only busy ~10% of wall time. */
 export function computeRates(previous:Counters,current:Counters,seconds:number):Rates|undefined {
   if(!(seconds>0))return undefined;
-  const delta=(key:keyof Counters)=>current[key]-previous[key];
-  const keys=Object.keys(current) as (keyof Counters)[];
-  if(keys.some(key=>delta(key)<0))return undefined;
-  const busyNs=delta('readNs')+delta('writeNs');
-  return {utilization:Math.min(100,Math.max(0,busyNs/(seconds*1e9)*100)),readBps:delta('readBytes')/seconds,writeBps:delta('writeBytes')/seconds,iops:(delta('readOps')+delta('writeOps'))/seconds};
+  const numericKeys=['readBytes','writeBytes','readOps','writeOps','readNs','writeNs'] as const;
+  const delta=(key:typeof numericKeys[number])=>current[key]-previous[key];
+  if(numericKeys.some(key=>delta(key)<0))return undefined;
+  const wallBusy=current.wallBusyNs!==undefined&&previous.wallBusyNs!==undefined?Math.max(0,current.wallBusyNs-previous.wallBusyNs):undefined;
+  if(wallBusy===undefined){
+    const serviceBusy=delta('readNs')+delta('writeNs');
+    return {utilization:Math.min(100,Math.max(0,serviceBusy/(seconds*1e9)*100)),readBps:delta('readBytes')/seconds,writeBps:delta('writeBytes')/seconds,iops:(delta('readOps')+delta('writeOps'))/seconds,wallBusyMeasured:false};
+  }
+  return {utilization:Math.min(100,Math.max(0,wallBusy/(seconds*1e9)*100)),readBps:delta('readBytes')/seconds,writeBps:delta('writeBytes')/seconds,iops:(delta('readOps')+delta('writeOps'))/seconds,wallBusyMeasured:true};
 }
 
 export interface DriveSampler {
@@ -106,42 +116,77 @@ export interface SamplerOptions {
   historyLength?:number;
   /** Minimum time between media listings, which are the costly form of the call. */
   mediaRetryMs?:number;
+  /** macOS wall-clock busy estimation: the number of extra readings `sample()` takes in one call. ioreg has no equivalent of
+   * Linux `io_ticks`, so we probe several times per sample (at `subSampleMs` apart) and count any sub-interval with new ops as
+   * busy. Four probes at ~220 ms covers most of a 1 s publish tick; each probe runs the fast ioreg (no `-l`). Defaults to 1
+   * (no sub-sampling, service-time fallback). Platforms whose `counters` already provide `wallBusyNs` ignore this. */
+  subSamples?:number;
+  subSampleMs?:number;
+  sleep?(ms:number):Promise<void>;
 }
 export function createDriveSampler(options:SamplerOptions):DriveSampler {
   const now=options.now??(()=>performance.now()),length=options.historyLength??HISTORY_LENGTH,retry=options.mediaRetryMs??10000;
+  const subSamples=Math.max(1,options.subSamples??1),subSampleMs=options.subSampleMs??200;
+  const sleep=options.sleep??((ms:number)=>new Promise<void>(resolve=>{const handle=setTimeout(resolve,ms);(handle as unknown as {unref?():void}).unref?.();}));
   let targets:Record<string,string[]>={},diskMap=new Map<number,string[]>(),lastMedia=-Infinity,misses=0,wantedKey='';
   const meters=new Map<string,{read:RateMeter;write:RateMeter}>();
   const previous=new Map<string,{at:number;counters:Counters}>(),history=new Map<string,number[]>(),latest=new Map<string,Rates>();
+  // macOS: ioreg has no wall-clock busy counter, so sub-sampling adds to a synthetic one here. Carries through as Counters.wallBusyNs
+  // so `computeRates` uses the real wall-busy branch. Linux and Windows already fill wallBusyNs from the kernel and ignore this.
+  const wallBusyAccum=new Map<string,number>();
+  async function readOnceRaw():Promise<{at:number;byDisk:Map<string,Counters>}>{
+    const began=now(),wanted=new Set(Object.values(targets).flat());
+    const key=[...wanted].sort().join('|'),changed=key!==wantedKey;
+    if(changed){wantedKey=key;misses=0;}
+    if(options.counters){const byDisk=await options.counters(wanted);return {at:(began+now())/2,byDisk};}
+    let stats=parseStatistics(await options.run!(false));let at=(began+now())/2;
+    const mapped=new Set([...diskMap.values()].flat());
+    const stale=[...stats.keys()].some(id=>!diskMap.has(id))||[...diskMap.keys()].some(id=>!stats.has(id));
+    if((stale||[...wanted].some(disk=>!mapped.has(disk)))&&(changed||at-lastMedia>=Math.min(MEDIA_RETRY_CAP,retry*2**misses))){
+      const mediaBegan=now(),xml=await options.run!(true);at=(mediaBegan+now())/2;lastMedia=now();
+      diskMap=parseDiskMap(xml);stats=parseStatistics(xml);
+      misses=[...wanted].every(disk=>[...diskMap.values()].some(names=>names.includes(disk)))?0:Math.min(misses+1,20);
+    }
+    const byDisk=new Map<string,Counters>();
+    for(const [id,counters] of stats)for(const disk of diskMap.get(id)??[]){
+      if(!wanted.has(disk))continue;
+      const sum=byDisk.get(disk);
+      if(!sum){byDisk.set(disk,{...counters});continue;}
+      const merged:Counters={readBytes:sum.readBytes+counters.readBytes,writeBytes:sum.writeBytes+counters.writeBytes,readOps:sum.readOps+counters.readOps,writeOps:sum.writeOps+counters.writeOps,readNs:sum.readNs+counters.readNs,writeNs:sum.writeNs+counters.writeNs};
+      if(sum.wallBusyNs!==undefined||counters.wallBusyNs!==undefined)merged.wallBusyNs=(sum.wallBusyNs??0)+(counters.wallBusyNs??0);
+      byDisk.set(disk,merged);
+    }
+    return {at,byDisk};
+  }
   return {
     setTargets(next){targets=next;},
     async sample(){
       const wanted=new Set(Object.values(targets).flat());
       if(!wanted.size)return {};
-      const key=[...wanted].sort().join('|'),changed=key!==wantedKey;
-      if(changed){wantedKey=key;misses=0;}
-      // The counters are read somewhere inside the call: its midpoint is the best time to give them (not the moment the call began).
-      const began=now();
       let byDisk:Map<string,Counters>,at:number;
-      if(options.counters){byDisk=await options.counters(wanted);at=(began+now())/2;}
-      else{
-      let stats=parseStatistics(await options.run!(false));at=(began+now())/2;
-      const mapped=new Set([...diskMap.values()].flat());
-      const stale=[...stats.keys()].some(id=>!diskMap.has(id))||[...diskMap.keys()].some(id=>!stats.has(id));
-      if((stale||[...wanted].some(disk=>!mapped.has(disk)))&&(changed||at-lastMedia>=Math.min(MEDIA_RETRY_CAP,retry*2**misses))){
-        const mediaBegan=now(),xml=await options.run!(true);at=(mediaBegan+now())/2;lastMedia=now();
-        diskMap=parseDiskMap(xml);stats=parseStatistics(xml);
-        // A wanted disk that still does not map (not a block-storage disk) must not cost a full listing every few seconds.
-        misses=[...wanted].every(disk=>[...diskMap.values()].some(names=>names.includes(disk)))?0:Math.min(misses+1,20);
+      if(subSamples>1){
+        // Several probes within this tick; a sub-interval with any new ops on a disk counts as wall-busy for that disk.
+        const probes:Array<{at:number;byDisk:Map<string,Counters>}>=[];
+        for(let i=0;i<subSamples;i++){if(i>0)await sleep(subSampleMs);probes.push(await readOnceRaw());}
+        const disks=new Set<string>();for(const probe of probes)for(const disk of probe.byDisk.keys())disks.add(disk);
+        for(const disk of disks){
+          for(let i=1;i<probes.length;i++){
+            const prev=probes[i-1]!.byDisk.get(disk),curr=probes[i]!.byDisk.get(disk);
+            if(!prev||!curr)continue;
+            const deltaOps=(curr.readOps-prev.readOps)+(curr.writeOps-prev.writeOps);
+            if(deltaOps<=0)continue;
+            const dtNs=Math.max(0,(probes[i]!.at-probes[i-1]!.at)*1e6);
+            wallBusyAccum.set(disk,(wallBusyAccum.get(disk)??0)+dtNs);
+          }
+        }
+        const last=probes[probes.length-1]!;
+        at=last.at;byDisk=new Map();
+        // Trust the platform's own wallBusyNs when it is already set (Linux io_ticks, Windows idle delta); only add our sub-sampled estimate when nothing better is known.
+        for(const [disk,counters] of last.byDisk)byDisk.set(disk,counters.wallBusyNs!==undefined?counters:{...counters,wallBusyNs:wallBusyAccum.get(disk)??0});
+      }else{
+        const result=await readOnceRaw();at=result.at;byDisk=result.byDisk;
       }
-      // A disk with several drivers (rare) adds their counters.
-      byDisk=new Map<string,Counters>();
-      for(const [id,counters] of stats)for(const disk of diskMap.get(id)??[]){
-        if(!wanted.has(disk))continue;
-        const sum=byDisk.get(disk);
-        byDisk.set(disk,sum?Object.fromEntries((Object.keys(sum) as (keyof Counters)[]).map(key=>[key,sum[key]+counters[key]])) as unknown as Counters:{...counters});
-      }
-      }
-      for(const disk of [...previous.keys()])if(!wanted.has(disk)){previous.delete(disk);history.delete(disk);latest.delete(disk);meters.delete(disk);}
+      for(const disk of [...previous.keys()])if(!wanted.has(disk)){previous.delete(disk);history.delete(disk);latest.delete(disk);meters.delete(disk);wallBusyAccum.delete(disk);}
       for(const [disk,counters] of byDisk){
         const before=previous.get(disk);previous.set(disk,{at,counters});
         // The byte rates are measured over the last 5 s of cumulative bytes (the same window as the transfer speeds); the first 2 s use the raw reading.
@@ -206,24 +251,30 @@ export function activityTargets(volumes:Pick<MountedVolume,'path'|'physicalId'>[
 /** Windows: the raw (cumulative) PhysicalDisk counters, from Win32_PerfRawData_PerfDisk_PhysicalDisk as
  * ConvertTo-Json prints it. Each instance is named by its disk number and drive letters ("2 D: E:"); every letter
  * gets that disk's counters, so two volumes of one disk read the same disk. The read and write times are in 100 ns
- * units summed over concurrent requests, as on macOS. */
+ * units summed over concurrent requests, as on macOS. `PercentIdleTime` and `Timestamp_Sys100NS` let us compute the
+ * real wall-clock busy time (`wallBusyNs`): busy = elapsed timestamp − idle elapsed, converted from 100 ns to ns. */
 export function parseWindowsDiskCounters(json:string):Map<string,Counters> {
   const result=new Map<string,Counters>();
   let rows:unknown;try{rows=JSON.parse(json);}catch{return result;}
   for(const row of (Array.isArray(rows)?rows:[rows]) as Record<string,unknown>[]){
     if(typeof row?.Name!=='string'||row.Name==='_Total')continue;
-    const counters:Counters={readBytes:num(Number(row.DiskReadBytesPersec)),writeBytes:num(Number(row.DiskWriteBytesPersec)),readOps:num(Number(row.DiskReadsPersec)),writeOps:num(Number(row.DiskWritesPersec)),readNs:num(Number(row.PercentDiskReadTime))*100,writeNs:num(Number(row.PercentDiskWriteTime))*100};
+    const idle=Number(row.PercentIdleTime),timestamp=Number(row.Timestamp_Sys100NS);
+    const wallBusyNs=Number.isFinite(idle)&&Number.isFinite(timestamp)?Math.max(0,timestamp-num(idle))*100:undefined;
+    const counters:Counters={readBytes:num(Number(row.DiskReadBytesPersec)),writeBytes:num(Number(row.DiskWriteBytesPersec)),readOps:num(Number(row.DiskReadsPersec)),writeOps:num(Number(row.DiskWritesPersec)),readNs:num(Number(row.PercentDiskReadTime))*100,writeNs:num(Number(row.PercentDiskWriteTime))*100,...(wallBusyNs!==undefined?{wallBusyNs}:{})};
     for(const letter of row.Name.match(/\b[A-Za-z]:/g)??[])result.set(letter.toUpperCase(),counters);
   }
   return result;
 }
-/** Linux: /proc/diskstats (sectors are always 512 bytes there; times in ms, summed over requests in flight). */
+/** Linux: /proc/diskstats (sectors are always 512 bytes there; `readNs`/`writeNs` are per-request times in ms, summed over
+ * requests in flight. Field 13 (`io_ticks`) is the kernel's wall-clock busy time — the real `%util` numerator that iostat
+ * uses. Older 2.6-era kernels omit everything past field 11, so `wallBusyNs` is only set when the line has at least 14 fields. */
 export function parseLinuxDiskstats(text:string):Map<string,Counters> {
   const result=new Map<string,Counters>();
   for(const line of text.split('\n')){
     const field=line.trim().split(/\s+/);if(field.length<11)continue;
     const n=(index:number)=>num(Number(field[index]));
-    result.set(field[2]!,{readOps:n(3),readBytes:n(5)*512,readNs:n(6)*1e6,writeOps:n(7),writeBytes:n(9)*512,writeNs:n(10)*1e6});
+    const base={readOps:n(3),readBytes:n(5)*512,readNs:n(6)*1e6,writeOps:n(7),writeBytes:n(9)*512,writeNs:n(10)*1e6};
+    result.set(field[2]!,field.length>=14?{...base,wallBusyNs:n(12)*1e6}:base);
   }
   return result;
 }
@@ -236,7 +287,7 @@ export async function linuxDiskCounters(wanted:ReadonlySet<string>):Promise<Map<
  * every second would cost more than the reading. CIM class and property names are the same in every Windows
  * language (the counter paths typeperf takes are translated). It ends when its stdin closes. */
 let windowsReader:{child:ChildProcessWithoutNullStreams;waiting:((line:string)=>void)[];buffer:string}|undefined;
-const windowsScript="$q='SELECT Name,DiskReadBytesPersec,DiskWriteBytesPersec,DiskReadsPersec,DiskWritesPersec,PercentDiskReadTime,PercentDiskWriteTime FROM Win32_PerfRawData_PerfDisk_PhysicalDisk';while($null -ne [Console]::In.ReadLine()){try{[Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @(Get-CimInstance -Query $q|Select-Object Name,DiskReadBytesPersec,DiskWriteBytesPersec,DiskReadsPersec,DiskWritesPersec,PercentDiskReadTime,PercentDiskWriteTime)))}catch{[Console]::Out.WriteLine('[]')}}";
+const windowsScript="$q='SELECT Name,DiskReadBytesPersec,DiskWriteBytesPersec,DiskReadsPersec,DiskWritesPersec,PercentDiskReadTime,PercentDiskWriteTime,PercentIdleTime,Timestamp_Sys100NS FROM Win32_PerfRawData_PerfDisk_PhysicalDisk';while($null -ne [Console]::In.ReadLine()){try{[Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @(Get-CimInstance -Query $q|Select-Object Name,DiskReadBytesPersec,DiskWriteBytesPersec,DiskReadsPersec,DiskWritesPersec,PercentDiskReadTime,PercentDiskWriteTime,PercentIdleTime,Timestamp_Sys100NS)))}catch{[Console]::Out.WriteLine('[]')}}";
 export function windowsDiskCounters(wanted:ReadonlySet<string>):Promise<Map<string,Counters>> {
   if(!windowsReader||windowsReader.child.exitCode!==null){
     const child=spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(windowsScript,'utf16le').toString('base64')],{stdio:['pipe','pipe','pipe'],windowsHide:true});
@@ -256,9 +307,12 @@ export function windowsDiskCounters(wanted:ReadonlySet<string>):Promise<Map<stri
 }
 /** Ends the Windows counter reader, if one runs. */
 export function closeDiskCounters():void {const reader=windowsReader;windowsReader=undefined;try{reader?.child.kill();}catch{/* Already gone. */}}
-/** This system's native counter reader: ioreg on macOS, PowerShell CIM on Windows, /proc/diskstats on Linux. */
+/** This system's native counter reader: ioreg on macOS, PowerShell CIM on Windows, /proc/diskstats on Linux.
+ * macOS sub-samples (3 probes × 200 ms ≈ 400 ms span) so utilization reads real wall-clock busy time instead of the
+ * service-time ratio, which pegs at 100% whenever any concurrent I/O is in flight. Linux and Windows get wall-busy from
+ * their own counters (io_ticks, Timestamp − PercentIdleTime). Kept well under the 1 s publish tick so the loop still catches up. */
 export function nativeDriveSampler(platform:NodeJS.Platform=process.platform):DriveSampler|undefined {
-  if(platform==='darwin')return createDriveSampler({run:runIoreg});
+  if(platform==='darwin')return createDriveSampler({run:runIoreg,subSamples:3,subSampleMs:200});
   if(platform==='win32')return createDriveSampler({counters:windowsDiskCounters});
   if(platform==='linux')return createDriveSampler({counters:linuxDiskCounters});
   return undefined;
