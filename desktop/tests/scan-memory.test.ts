@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {inventory} from '../core';
-import {loadScanMemory,saveScanMemory,rememberImported,loadImported} from '../platform/scan-memory';
+import {loadScanMemory,saveScanMemory,rememberImported,loadImported} from '../core/memories';
 import type {Metadata} from '../shared';
 
 async function fixture(t:test.TestContext){

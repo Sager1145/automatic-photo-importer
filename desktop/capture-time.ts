@@ -3,17 +3,36 @@
  * ±HH:MM when an offset was recorded; `fraction` holds the sub-second digits as written. */
 export interface CaptureClock {day:string;clock?:string;fraction:string;zone?:string;}
 
+/** A real calendar day (`YYYY-MM-DD`), by round-trip through Date: 2026-02-30 is not a day. Shared by the
+ * normalized-string reader below and the raw-EXIF reader in platform/metadata. */
+export function validCaptureDay(year:string,month:string,day:string):string|undefined {
+  const calendar=`${year}-${month}-${day}`,date=new Date(`${calendar}T00:00:00Z`);
+  return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===calendar?calendar:undefined;
+}
+
+/** Whether these are real clock fields. */
+export function validCaptureClock(hour:string,minute:string,second:string):boolean {return +hour<=23&&+minute<=59&&+second<=59;}
+
+/** A recorded zone offset as `Z` or ±HH:MM (`+0530` and `+05:30` are the same), or undefined when the
+ * recorded text is not a real offset. */
+export function captureZone(value:string|undefined):string|undefined {
+  const zone=value?.trim();
+  if(zone==='Z')return 'Z';
+  const match=zone?.match(/^([+-])(\d{2}):?(\d{2})$/);
+  return match&&+match[2]<=23&&+match[3]<=59?`${match[1]}${match[2]}:${match[3]}`:undefined;
+}
+
 /** Reads Metadata.date (or a date-only day). Folders, comparisons, timestamps and the display all read it here. */
 export function parseCapture(value:string|undefined):CaptureClock|undefined {
   const match=value?.match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:?\d{2})?)?$/);
   if(!match)return undefined;
   const [,year,month,day,hour,minute,second,fraction='',zone]=match;
-  const calendar=`${year}-${month}-${day}`,date=new Date(`${calendar}T00:00:00Z`);
-  if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==calendar)return undefined;
+  const calendar=validCaptureDay(year,month,day);
+  if(!calendar)return undefined;
   if(hour===undefined)return {day:calendar,fraction:''};
-  if(+hour>23||+minute!>59||+second!>59)return undefined;
-  const offset=zone===undefined||zone==='Z'?zone:`${zone.slice(0,3)}:${zone.slice(-2)}`;
-  if(offset&&offset!=='Z'&&(+offset.slice(1,3)>23||+offset.slice(4)>59))return undefined;
+  if(!validCaptureClock(hour,minute,second))return undefined;
+  const offset=zone===undefined?undefined:captureZone(zone);
+  if(zone!==undefined&&!offset)return undefined;
   return {day:calendar,clock:`${calendar}T${hour}:${minute}:${second}`,fraction,...(offset?{zone:offset}:{})};
 }
 

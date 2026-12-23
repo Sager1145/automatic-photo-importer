@@ -1,4 +1,4 @@
-/** Append these rows to the shared i18n catalog during integration. */
+/** Rows for the shared i18n catalog (joined in i18n.tsx). */
 export const safetyTranslationRows=`
 Stop imports|停止导入|停止匯入|インポートを停止
 Stops queued, paused and running media imports and file backups. Scans, reviews and library tools continue.|停止排队、暂停和正在运行的媒体导入及文件备份。扫描、预览和资料库工具会继续运行。|停止排隊、暫停及執行中的媒體匯入與檔案備份。掃描、預覽與圖庫工具會繼續執行。|待機中・一時停止中・実行中のメディア読み込みとファイルバックアップを停止します。スキャン、確認、ライブラリツールは続行します。

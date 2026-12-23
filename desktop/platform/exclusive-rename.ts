@@ -6,10 +6,20 @@ import {getSystemErrorName} from 'node:util';
 import {nativeCameraHelperPath} from './camera-bridge';
 
 const failure=(message:string,code='ENOTSUP')=>Object.assign(new Error(message),{code});
+/** link(2) then unlink: creating the destination link fails with EEXIST when anything is already there, so the
+ * rename can never replace it — on Windows and Linux, which have no renameatx. Cross-device links fail EXDEV
+ * and the caller falls back to a copy, exactly as with the native helper. */
+export async function linkExclusiveRename(source:string,destination:string):Promise<void>{
+ const info=await fs.lstat(source);
+ if(!info.isFile()||info.isSymbolicLink())throw failure('Exclusive rename requires a regular source','EINVAL');
+ await fs.link(source,destination);
+ await fs.unlink(source);
+}
 /** Rename without ever replacing a destination. The helper receives only basenames and inherited
  * parent/source descriptors: parent replacement cannot redirect it, and it checks the named source
  * against the open source before renameatx_np(RENAME_EXCL). Refusal never becomes a replacing rename. */
 export async function exclusiveRename(source:string,destination:string):Promise<void>{
+ if(process.platform==='win32'||process.platform==='linux')return linkExclusiveRename(source,destination);
  const executable=await nativeCameraHelperPath();
  if(process.platform!=='darwin'||!executable)throw failure('Exclusive filesystem rename requires the macOS native helper');
  const handles:fs.FileHandle[]=[];

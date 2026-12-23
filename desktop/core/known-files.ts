@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { sourceAware } from './source-fs';
+import { sourceAware } from '../platform/source-fs';
 import type { SystemFile } from '../shared';
 // Listed sources (a USB camera) read through the same calls as a card; see source-fs.
 const fs=sourceAware(nodeFs);

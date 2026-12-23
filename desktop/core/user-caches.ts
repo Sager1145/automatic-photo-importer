@@ -3,7 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import {randomUUID} from 'node:crypto';
 import {promisify} from 'node:util';
-import { unlinkEntry } from '../core/paths';
+import { unlinkEntry } from './paths';
 /** Records v5 for this Mac's own caches in the app's data folder: the stored value is {v:5,kind,...}. A cache in any
  * other shape is not read; it is rebuilt as if there were none. */
 export type CacheKind='listing'|'scan'|'imported'|'placement'|'eta';

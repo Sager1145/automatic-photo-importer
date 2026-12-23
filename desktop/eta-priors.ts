@@ -4,7 +4,7 @@
 import {createHmac} from 'node:crypto';
 import type {Coef,PriorBook,PriorChoice} from './eta-model';
 import {priorWeight} from './eta-model';
-import {cacheRecord,readCacheFile,writeCacheFile} from './platform/user-caches';
+import {cacheRecord,readCacheFile,writeCacheFile} from './core/user-caches';
 
 export interface DriveInfo {id?:string;transport?:string;fsType?:string;external?:boolean;}
 export interface PriorContext {source?:DriveInfo;destinations:DriveInfo[];}

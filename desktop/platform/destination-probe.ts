@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { MessageError, message, text } from '../messages';
-import { code, syncDirectory, syncFile } from './paths';
+import { code, syncDirectory, syncFile } from '../core/paths';
 
 /** What the probe does to the folder, replaceable in tests (a driver that loses a write, a rename that fails). */
 export interface ProbeOps {

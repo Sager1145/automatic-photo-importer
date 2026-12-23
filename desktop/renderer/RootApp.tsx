@@ -19,7 +19,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { Accent, Action, AppState, Appearance, ConflictNaming, CopyMode, DestinationSpace, DriveActivity, DriveCameraRecord, Inventory, Job, Language, LogLevel, MediaLayout, Metadata, NoMetadataHandling, Preferences, Progress, Review, Source, SourceCameraInfo } from '../shared';
-import { basename, within } from './paths';
+import { basename, commonParent, within } from './paths';
+import { VirtualList } from './virtual-list';
 import { DEFAULT_TEXT_SCALE, OTHER_FILES_SUFFIX, OTHER_FOLDERS, isRunning, requiredDestinations } from '../shared';
 import { filePath, formatMessage, message, text, type Message } from '../messages';
 import { formatFolder, layoutFolders, mediaKindForPath } from '../media-formats';
@@ -945,6 +946,7 @@ export function SettingsPage({state,act,busy,requestedCategory,requestKey,onLibr
       <fieldset className="settings-fieldset" disabled={busy} title={lockTip} aria-describedby={lockId('defaults')}>
         <SettingsSection title={t("Copying")} icon={ShieldCheck}>
           <Switch checked={p.verifyCopies} onChange={verifyCopies => act({ type: 'preferences', patch: { verifyCopies } })} label={t("Verify each copy after copying")} detail={t("Reads each copy back to confirm it. Off is faster.")} />
+          <Switch checked={p.quickMatch} onChange={quickMatch => act({ type: 'preferences', patch: { quickMatch } })} label={t("Quick match files already in the backup")} detail={t("A file with the same name, size and capture details as one in the backup, and the same first and last 64 KB, is skipped without being read in full. A few are still read in full as spot checks. Off reads every such file in full: slower, but each one is proven identical byte for byte.")} />
           <Switch checked={p.skipFileErrors} onChange={skipFileErrors => act({ type: 'preferences', patch: { skipFileErrors } })} label={t("Skip files with errors and continue")} detail={t("A file that can't be read or changes while it is checked is listed in All errors and left out; the other files are still copied. Off stops the import at the first such file.")} />
         </SettingsSection>
         <SettingsSection title={t("Files & folders")} icon={Copy}><FilesAndFoldersExplanation preferences={p} /></SettingsSection>
@@ -1516,10 +1518,8 @@ export function organizationAnchor(p: Preferences, index: number): string | unde
   const photo = p.destinations[index], video = p.mediaLayout === 'video-root' ? p.videoDestinations?.[index] : undefined;
   if (!photo || !video) return photo || undefined;
   if ((p.destinationIds?.[index] ?? '') !== (p.videoDestinationIds?.[index] ?? '')) return undefined;
-  const parts = photo.split(/[\\/]/), other = video.split(/[\\/]/);
-  let shared = 0;
-  while (shared < parts.length - 1 && shared < other.length && parts[shared] === other[shared]) shared++;
-  return parts.slice(0, shared).join('/') || '/';
+  // The one anchor computation (desktop/paths.ts commonParent), shared with libraryAnchor.
+  return commonParent(photo, video);
 }
 function containsBackup(source: Source, destinations: string[]): boolean {
   if (!source.path) return false;
@@ -2045,14 +2045,6 @@ export function MetadataDialog({ preview, onClose, act }: { preview: Preview; on
   </dialog>;
 }
 
-/** Rows of a long list drawn only where they are scrolled to, so thousands of files cost a screenful. */
-export function VirtualList<T>({ items, render, rowHeight = 28, height = 224, label }: { items: readonly T[]; render: (item: T) => ReactNode; rowHeight?: number; height?: number; label: string }) {
-  const [top, setTop] = useState(0);
-  const start = Math.max(0, Math.floor(top / rowHeight) - 4), end = Math.min(items.length, Math.ceil((top + height) / rowHeight) + 4);
-  return <div className="virtual-list" role="list" aria-label={label} style={{ height: Math.min(height, items.length * rowHeight) }} onScroll={event => setTop(event.currentTarget.scrollTop)}>
-    <div style={{ height: items.length * rowHeight, position: 'relative' }}>{items.slice(start, end).map((item, offset) => <div role="listitem" key={start + offset} className="virtual-row" style={{ top: (start + offset) * rowHeight, height: rowHeight }}>{render(item)}</div>)}</div>
-  </div>;
-}
 
 /** What choosing each option for unknown files asks the app to do (for this review only). */
 export const noMetadataChoiceAction = (handling: NoMetadataHandling): Action => ({ type: 'reviewNoMetadata', handling });

@@ -1,9 +1,8 @@
-import type {Action,ResidueStatus} from '../shared';
-import {ConfirmSheet} from './ui';
+import type {ResidueStatus} from '../shared';
+import {ConfirmSheet,type Dispatch} from './ui';
 import {OperationProgress} from './progress';
 import {useTranslation} from './i18n';
 
-type Dispatch=(action:Action)=>void;
 /** The scan total includes unbound receipts (zero bytes) and complete recovery copies.
  * Only the remaining files/folders are candidates for removal; cleanup rechecks them. */
 export function cleanupPreview(residue:ResidueStatus){

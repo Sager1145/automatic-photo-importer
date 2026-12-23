@@ -1,9 +1,9 @@
 import * as nodeFs from 'node:fs/promises';
-import { isListedPath, sourceAware } from './source-fs';
+import { isListedPath, sourceAware } from '../platform/source-fs';
 import path from 'node:path';
 import { availableParallelism } from 'node:os';
 import { createHash, randomUUID } from 'node:crypto';
-import type { ConflictNaming, DuplicateFile, ExecutionIssue, Inventory, InventoryFile, Listing, Metadata, NoMetadataFile, NoMetadataHandling, NoMetadataReason, NoMetadataSummary, PlanEntry, ProblemFile, Progress, TransferPlan, UnknownDefault, UnknownFileRule } from '../shared';
+import type { ConflictNaming, DuplicateExif, DuplicateFile, ExecutionIssue, Inventory, InventoryFile, Listing, Metadata, NoMetadataFile, NoMetadataHandling, NoMetadataReason, NoMetadataSummary, PlanEntry, ProblemFile, Progress, TransferPlan, UnknownDefault, UnknownFileRule } from '../shared';
 import { UNKNOWN_FILES_FOLDER } from '../shared';
 import { BROKEN_FOLDERS, OTHER_FOLDERS, distinctName, nameDate, otherFilesRoot } from './other-files';
 import { noMetadataFolderName } from '../no-metadata';
@@ -29,13 +29,14 @@ import {MessageError,toMessage} from '../messages';
 import {expectedFolder as folder,evaluateRoutes,isEditedFile,placementExemption,type FolderRules} from './folder-rules';
 export {pairLivePhotos} from './folder-rules';
 export type {FolderRules} from './folder-rules';
-import type {PlacedFile} from '../platform/placement-memory';
+import type {PlacedFile} from './memories';
 import { log, logDeletion } from '../logger';
 export { placedByEarlierJournals, beginDuplicateRemoval, configureOrganizationRecovery, getOrganizationRecovery, listedOnce, resumeOrganization, finalizeOrganization, undoOrganization, deleteOrganizationRecovery, measureOrganizationRecovery, RECOVERY_FOLDER, setMoveObserver } from './recovery';
 import { refuseOldRecords } from './old-records';
 // Listed sources (a USB camera) read through the same calls as a card; see source-fs.
 const fs=sourceAware(nodeFs);
-export { findOldRecords, acknowledgeOldRecords, refuseOldRecords, driveName, onOldRecordsFound } from './old-records';
+export { findOldRecords, acknowledgeOldRecords, refuseOldRecords, onOldRecordsFound } from './old-records';
+export { driveName } from '../paths';
 export type { OrganizationRecovery, ReorganizationResult, OrganizationFinalization, OrganizationProgress, OrganizationUndo } from './recovery';
 
 /** Files examined at once while planning; ExifTool itself caps its processes. */
@@ -65,6 +66,11 @@ interface Copy extends ListingOptions {
 export interface ImportRequest extends FolderRules,Copy {
   backup:false;reorganize?:false;
   /** Duplicate detection stage 1: hash the files that share a name or EXIF identity right away and report them in `duplicates`. Nothing is ever removed because of it. */duplicates?:boolean;
+  /** Quick match: a file whose planned name already holds a file of its size, with the same capture EXIF (sameCapture) and
+   * identical first and last 64 KB (edgesAgree), is planned as already there (`quick`) without reading either in full. A file
+   * without a capture time, of 128 KB or less, in a family not wholly matched this way, or picked as a spot check is
+   * compared by SHA-256 as before. */quickMatch?:boolean;
+  /** Share of quick matches read in full anyway (0 to 1). Default QUICK_SPOT_CHECK. */quickSpotCheck?:number;
   /** Whether the library may hold these files under other folders (the folder rules changed since it was filled). Absent: look. */lookElsewhere?:(roots:string[])=>boolean|Promise<boolean>;
   /** Largest same-size group (files) and bytes the lookup reads; beyond either the group is skipped. Defaults: 2000 files, 20 GB. */elsewhereLimits?:{candidates?:number;bytes?:number};
   /** Files & folders: every file of the source is imported, not only media. Media is filed by the folder rules; every
@@ -164,6 +170,38 @@ async function headsAgree(source:string,file:string,size:number,signal?:AbortSig
 /** The copy's check of a file planned without a checksum (no same-size file was there, or planning found its first 64 KB
  * different): a file now at its name is told apart by its first 64 KB before either is read in full. */
 const headsDiffer=(signal?:AbortSignal)=>async(entry:PlanEntry,destination:string)=>!entry.digest&&!await headsAgree(entry.source,destination,entry.size,signal);
+/** Quick match also reads a file's last 64 KB: a copy cut short or damaged at its end is told apart there. */
+const TAIL_BYTES=64*1024;
+/** Share of quick matches read in full anyway and compared by SHA-256 (ImportRequest.quickSpotCheck). One that turns out
+ * different ends quick matching for the rest of that plan: every file it had quick-matched is then read in full. */
+export const QUICK_SPOT_CHECK=1/50;
+async function readAt(handle:Awaited<ReturnType<typeof regularHandle>>,length:number,position:number,signal?:AbortSignal):Promise<Buffer> {
+  const buffer=Buffer.alloc(length);let read=0;
+  while(read<length){checkAbort(signal);const {bytesRead}=await handle.read(buffer,read,length-read,position+read);if(!bytesRead)break;read+=bytesRead;}
+  return buffer.subarray(0,read);
+}
+/** Quick match's byte check: whether two files of `size` bytes have identical first and last 64 KB. Undefined when it
+ * cannot decide: a file no larger than both ends (its full read costs about the same) or a USB camera's file (read only
+ * to copy or to prove). False also when either file no longer has `size` bytes. */
+export async function edgesAgree(source:string,file:string,size:number,signal?:AbortSignal):Promise<boolean|undefined> {
+  if(size<=HEAD_BYTES+TAIL_BYTES||isListedPath(source)||isListedPath(file))return undefined;
+  const ends=async(name:string)=>{
+    const handle=await regularHandle(name);
+    try {
+      if((await handle.stat({bigint:true})).size!==BigInt(size))return undefined;
+      return Buffer.concat([await readAt(handle,HEAD_BYTES,0,signal),await readAt(handle,TAIL_BYTES,size-TAIL_BYTES,signal)]);
+    } finally { await handle.close(); }
+  };
+  const [mine,theirs]=await Promise.all([ends(source),ends(file)]);
+  return !!mine&&!!theirs&&mine.length===HEAD_BYTES+TAIL_BYTES&&mine.equals(theirs);
+}
+/** Quick match's EXIF check: both files carry a capture time, and every identity field either one has (capture time, camera,
+ * serial, shutter count or image number, size in pixels, lens, exposure) is the same in the other. */
+export function sameCapture(mine?:DuplicateExif,theirs?:DuplicateExif):boolean {
+  if(!mine?.date||!theirs?.date)return false;
+  for(const key of new Set([...Object.keys(mine),...Object.keys(theirs)]) as Set<keyof DuplicateExif>)if(mine[key]!==theirs[key])return false;
+  return true;
+}
 const PAIR_CHUNK=1024*1024;
 /** A same-named, same-size pair neither of whose checksums is known: each file is opened once, the first 64 KB of both are
  * compared, and only if they agree are both read on to the end, the bytes already read hashed first. A different pair is
@@ -193,11 +231,12 @@ async function readPairOnce(source:string,file:string,signal?:AbortSignal,onSour
 }
 /** null: nothing there. A different size is a different file without reading anything; so is one `differs` tells apart (its
  * first 64 KB). Otherwise SHA-256 values are compared (the destination via its index). */
-async function existingMatches(file:string,size:number,expected:()=>Promise<string>,root:string,index:Digests,signal?:AbortSignal,differs?:()=>Promise<boolean>):Promise<boolean|null> {
+async function existingMatches(file:string,size:number,expected:()=>Promise<string>,root:string,index:Digests,signal?:AbortSignal,differs?:()=>Promise<boolean>,quick?:()=>boolean):Promise<boolean|null> {
   await contained(file,root);
   let stat;
   try { stat=await fs.lstat(file,{bigint:true}); } catch(error) { if(code(error)==='ENOENT') return null; throw error; }
   if(!stat.isFile() || stat.size!==BigInt(size)) return false;
+  if(quick?.()) {log('detailed','plan','destination-check',{destination:file,decision:'same',reason:'quick match: same name, size and capture EXIF, identical first and last 64 KB; not read in full'});return true;}
   if(differs&&await differs()) {log('detailed','plan','destination-check',{destination:file,decision:'different',reason:'same name and size, different first 64 KB: not read in full'});return false;}
   return await index.digestOf(file,signal)===await expected();
 }
@@ -230,7 +269,7 @@ async function caseVariant(file:string,root:string):Promise<string|undefined> {
 }
 /** `planned`: the copy of a reviewed plan, whose first choice is the destination planning gave each member. Files of one name from
  * several folders publish side by side; starting again from the name before conflicts, whichever family came first would take it. */
-async function allocate(family:PlanEntry[],root:string,reservations:Map<string,PlanEntry>,recovery:RecoveryIndex,resolve:Resolve,index:Digests,signal?:AbortSignal,planned=false,differs?:(entry:PlanEntry,destination:string)=>Promise<boolean>):Promise<{entry:PlanEntry;destination:string;skip:boolean}[]> {
+async function allocate(family:PlanEntry[],root:string,reservations:Map<string,PlanEntry>,recovery:RecoveryIndex,resolve:Resolve,index:Digests,signal?:AbortSignal,planned=false,differs?:(entry:PlanEntry,destination:string)=>Promise<boolean>,quick?:(entry:PlanEntry,destination:string)=>boolean):Promise<{entry:PlanEntry;destination:string;skip:boolean}[]> {
   for(let attempt=0;;attempt++) {
     checkAbort(signal);
     // Conflict folders are named by content, so only then is the whole family hashed.
@@ -244,7 +283,7 @@ async function allocate(family:PlanEntry[],root:string,reservations:Map<string,P
       const same=reserved===undefined?undefined:reserved.size===entry.size && await resolve(reserved)===await resolve(entry);
       if(same===false) {log('detailed','plan','destination-check',{source:entry.source,destination,decision:'conflict',reason:`another file in this plan is filed at ${destination} with different content`,attempt});conflict=true;break;}
       // A same-named file is the same one only if its size, then its first 64 KB, then its SHA-256 agree.
-      let exists=await existingMatches(destination,entry.size,()=>resolve(entry),root,index,signal,differs&&(()=>differs(entry,destination)));
+      let exists=await existingMatches(destination,entry.size,()=>resolve(entry),root,index,signal,differs&&(()=>differs(entry,destination)),quick&&(()=>quick(entry,destination)));
       // A name taken by case alone is that file's name: the same content is already there, other content is a conflict.
       const variant=exists===null?await caseVariant(destination,root):undefined;
       if(variant!==undefined)exists=await existingMatches(variant,entry.size,()=>resolve(entry),root,index,signal,differs&&(()=>differs(entry,variant)))===true?true:false;
@@ -599,6 +638,22 @@ async function planOnce(source:string,roots:string[],request:Request,metadata:(f
   let compared=0,compareBytes=0,matched=0,matchedBytes=0;
   /** Pairs (source, destination) whose first 64 KB differ: allocation knows them different without a read. */
   const differentHeads=new Set<string>();
+  // Quick match (ImportRequest.quickMatch): pairs taken as the same file without a full read, with their sizes; the spot
+  // checks among them, read in full anyway; and whether one of those turned out different, which ends quick matching.
+  const quickOn=options.quickMatch===true&&!options.backup&&!options.reorganize,spotShare=Math.min(1,Math.max(0,options.quickSpotCheck??QUICK_SPOT_CHECK));
+  const quickSame=new Map<string,number>(),spotChecks=new Set<string>(),quickSources=new Set<string>();let quickBroken=false;
+  const pairKey=(source:string,destination:string)=>`${source}\0${destination}`;
+  const unquick=(key:string)=>{const size=quickSame.get(key);if(size!==undefined){quickSame.delete(key);matched--;matchedBytes-=size;}};
+  /** The cheap evidence that a same-named, same-size pair is one file: the card file's capture EXIF, the same in the backup
+   * file, and identical first and last 64 KB. False sends the pair to the SHA-256 comparison. */
+  const quickMatches=async(entry:PlanEntry):Promise<boolean>=>{
+    const mine=infos.get(entry.source)?.fingerprint;
+    if(!mine?.date||await edgesAgree(entry.source,entry.destination,entry.size,signal)!==true)return false;
+    const theirs=await metadata(entry.destination).catch(error=>{if(isAbort(error))throw error;return undefined;});
+    if(!sameCapture(mine,theirs?.fingerprint))return false;
+    if(!sameStat(sourceStats.get(entry.source)!,await fs.lstat(entry.source,{bigint:true}))) throw new MessageError('error.sourceChanged',{path:entry.source});
+    return true;
+  };
   let lastCompared=files.at(-1)?.relative??'';
   // While files are looked for elsewhere, the reads that settle them count under that step instead.
   let lookingUp=false;
@@ -641,12 +696,22 @@ async function planOnce(source:string,roots:string[],request:Request,metadata:(f
         // conflict copy needs no checksum, while a Conflicts folder is named by content, so a different file is read in full
         // anyway (and a file of 64 KB or less is its own first 64 KB). Known checksums are compared below without a read.
         const sourceKnown=entry.digest??resolved.get(entry.source)??early.get(entry.source)??options.sourceDigest?.(entry.source,statKey(sourceStats.get(entry.source)!));
+        // Quick match first, where no checksum is known on either side: a match is done here unless picked as a spot check.
+        const key=pairKey(entry.source,entry.destination);
+        if(quickOn&&!quickBroken&&sourceKnown===undefined&&index.known(entry.destination,existing)===undefined&&await quickMatches(entry)) {
+          if(Math.random()>=spotShare&&!quickBroken) {
+            quickSame.set(key,entry.size);matched++;matchedBytes+=entry.size;
+            if(sizedSources.has(entry.source)&&!quickSources.has(entry.source)){quickSources.add(entry.source);compareBytes-=entry.size;}
+            return;
+          }
+          spotChecks.add(key);
+        }
         if(entry.allocation?.conflictNaming==='number'&&entry.size>HEAD_BYTES&&sourceKnown===undefined&&!credited.has(entry.source)&&index.known(entry.destination,existing)===undefined&&!isListedPath(entry.source)) {
           await contained(entry.source,sourceRoot);credited.add(entry.source);
           let read=0;
           const pair=await readPairOnce(entry.source,entry.destination,signal,bytes=>{read+=bytes;readToCompare+=bytes;comparing(path.relative(sourceRoot,entry.source));});
           // Different: only the first 64 KB were read, so only those count; the bytes announced shrink to match.
-          if(!pair){differentHeads.add(`${entry.source}\0${entry.destination}`);if(sizedSources.has(entry.source))compareBytes-=entry.size-read;comparing(path.relative(sourceRoot,entry.source));return;}
+          if(!pair){if(spotChecks.has(key))quickBroken=true;differentHeads.add(`${entry.source}\0${entry.destination}`);if(sizedSources.has(entry.source))compareBytes-=entry.size-read;comparing(path.relative(sourceRoot,entry.source));return;}
           if(!sameStat(sourceStats.get(entry.source)!,pair.sourceStat)||!sameStat(sourceStats.get(entry.source)!,await fs.lstat(entry.source,{bigint:true}))) throw new MessageError('error.sourceChanged',{path:entry.source});
           resolved.set(entry.source,pair.source);index.observe(entry.destination,pair.destination,pair.before,pair.after);
         }
@@ -658,19 +723,25 @@ async function planOnce(source:string,roots:string[],request:Request,metadata:(f
           await Promise.allSettled([resolve(entry,local.signal).catch(fail),index.hinted.digestOf(entry.destination,local.signal).catch(fail)]);
           if(first) throw first.error;
           if(await resolve(entry,local.signal)===await index.hinted.digestOf(entry.destination,local.signal)){matched++;matchedBytes+=entry.size;}
+          else if(spotChecks.has(key)){quickBroken=true;log('normal','plan','quick-match-spot-check',{source:entry.source,destination:entry.destination,decision:'different',reason:'same name, size, capture EXIF and first and last 64 KB, but a different SHA-256: quick matching stops and every quick match for this backup folder is read in full'});}
         } finally { signal?.removeEventListener('abort',stopLocal); }
       }
       catch(error) { if(isAbort(error)) throw error; /* Allocation checks it again and reports it where it always has. */ }
       finally { if(!signal?.aborted) {compared++;comparing(path.relative(sourceRoot,entry.source));} }
     });
+    // A failed spot check: no quick match of this plan is trusted, and allocation reads each in full. A family is skipped by
+    // quick match only whole; a member found another way (or still to copy) has its quick-matched members read in full too.
+    if(quickBroken)for(const key of [...quickSame.keys()])unquick(key);
+    for(const family of groups(pending))if(family.some(entry=>quickSame.has(pairKey(entry.source,entry.destination)))&&!family.every(entry=>quickSame.has(pairKey(entry.source,entry.destination))))for(const entry of family)unquick(pairKey(entry.source,entry.destination));
+    const quick=(entry:PlanEntry,destination:string)=>quickSame.has(pairKey(entry.source,destination));
     const reservations=new Map<string,PlanEntry>(),entries:PlanEntry[]=[],differs=async(entry:PlanEntry,destination:string)=>differentHeads.has(`${entry.source}\0${destination}`);
     for(const family of groups(pending)) {
       if(family.some(entry=>failures.has(entry.source))) continue;
       let allocation;
       // A family is planned whole or not at all; nothing has been written for it yet.
-      try { allocation=await exclusive(()=>allocate(family,destinationRoot,reservations,recovery,resolve,index.hinted,signal,false,differs),familyFolders(family),signal); }
+      try { allocation=await exclusive(()=>allocate(family,destinationRoot,reservations,recovery,resolve,index.hinted,signal,false,differs,quick),familyFolders(family),signal); }
       catch(error) { for(const entry of family) skip(entry.source,error); continue; }
-      for(const allocated of allocation){const digest=allocated.entry.digest??resolved.get(allocated.entry.source);entries.push({...allocated.entry,destination:allocated.destination,skip:allocated.skip,...(digest?{digest}:{})});}
+      for(const allocated of allocation){const digest=allocated.entry.digest??resolved.get(allocated.entry.source),quickly=allocated.skip&&!digest&&quick(allocated.entry,allocated.destination);entries.push({...allocated.entry,destination:allocated.destination,skip:allocated.skip,...(digest?{digest}:{}),...(quickly?{quick:true as const}:{})});}
       comparing(path.relative(sourceRoot,family[0]!.source));
     }
     await flushIndex(index);
@@ -1503,6 +1574,25 @@ export async function executeMany(transfers:TransferPlan[],signal?:AbortSignal,o
       run.index=await destinationIndex(transfer.root,transfer.rootIdentity);
       // Receipts must be authenticable for a file written at its final name to be resumed or finished later.
       if(options.direct!==false&&importRecoveryAvailable()&&await directCapable(transfer.root,transfer.rootIdentity,options.exclusiveCopy)){run.direct=true;for(const batch of run.batches)batch.mode='direct';}
+      // Families planning found already there by quick match (every member `quick`): checked again the same cheap way, the card
+      // file unchanged since planning, then counted as skipped. They leave the run here, so nothing copies, finishes or reports
+      // them: no checksum was read, so none is ever content-verified (an import never offers to delete such an original).
+      const quickBatches=run.batches.filter(batch=>batch.family.every(entry=>entry.quick&&entry.skip&&!entry.digest));
+      if(quickBatches.length){
+        run.batches=run.batches.filter(batch=>!quickBatches.includes(batch));
+        for(const batch of quickBatches) try {
+          for(const entry of batch.family){
+            checkAbort(signal);await contained(entry.source,transfer.source);await contained(entry.destination,transfer.root);
+            const now=await fs.lstat(entry.source,{bigint:true});
+            if(!now.isFile()||now.size!==BigInt(entry.size)||(entry.sourceIdentity!==undefined&&statKey(now)!==entry.sourceIdentity))throw sourceChanged(entry);
+            const same=await exclusive(()=>edgesAgree(entry.source,entry.destination,entry.size,signal),[entry.destination],signal).catch(error=>{if(isAbort(error))throw error;return false;});
+            log('detailed','exec','preflight',{source:entry.source,destination:entry.destination,decision:same===true?'skip':'retry',reason:same===true?'quick match: first and last 64 KB still identical':'quick match no longer holds'});
+            if(same!==true)throw new Error(`Destination changed after copy preparation; retry: ${entry.destination}`);
+          }
+          for(const entry of batch.family){run.counted.add(entry.id);run.completed++;run.result.skipped++;checked++;}
+          existing(path.basename(batch.family[0]!.source));
+        } catch(error) { if(isAbort(error))throw error; fail(run,batch,error);run.result.errors.push(...batch.errors);batch.errors=[]; }
+      }
       for(const batch of run.batches) try {
         for(const entry of batch.family){
           checkAbort(signal);await contained(entry.source,transfer.source);await contained(entry.destination,transfer.root);

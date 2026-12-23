@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import {chosenFolders,destinationRoots,libraryAnchor,libraryRoots,sourceInsideBackup} from '../platform/destination-roots';
+import {chosenFolders,destinationRoots,libraryAnchor,libraryRoots,sourceInsideBackup} from '../core/destination-roots';
 import {volumeInfo} from '../platform/volumes';
 import {defaultPreferences} from '../preferences';
 import type {Preferences,Source} from '../shared';

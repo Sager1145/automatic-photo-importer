@@ -5,7 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { findMisplaced } from '../core/index';
-import { addPlacement, loadPlacement, forgetPlacement, placedMatches, placementId, placementScope, rememberEntries, replacePlacement } from '../platform/placement-memory';
+import { addPlacement, loadPlacement, forgetPlacement, placedMatches, placementId, placementScope, rememberEntries, replacePlacement } from '../core/memories';
 import { ruleOptions, rulesScope } from '../routing-options';
 import { defaultPreferences } from '../preferences';
 import type { Metadata } from '../shared';

@@ -7,7 +7,7 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import * as core from '../core/index';
 import {listingEstimate} from '../listing-estimate';
-import {loadListingHint,rememberListing} from '../platform/listing-memory';
+import {loadListingHint,rememberListing} from '../core/memories';
 import {EtaTracker} from '../eta';
 import {I18nProvider} from '../renderer/i18n';
 import {OrganizationCard,ScanProgress} from '../renderer/RootApp';

@@ -203,7 +203,7 @@ test('deleting originals keeps a source whose backup differs, even when the sour
 // A stopped import keeps the checksums of the files it verified (main.ts remembers them in a finally after the copy),
 // so the next plan of the same card recognises those files by identity without reading them.
 test('a stopped import still remembers its checksums, and the next plan does not read those files',async t=>{
- const {rememberImported,loadImported}=await import('../platform/scan-memory');
+ const {rememberImported,loadImported}=await import('../core/memories');
  const base=await folder(t,'verify-once-stopped-'),card=path.join(base,'card'),root=path.join(base,'backup'),store=path.join(base,'store');
  const first=path.join(card,'A.bin'),second=path.join(card,'B.bin');await photo(first,Buffer.alloc(SIZE,1));await photo(second,Buffer.alloc(SIZE,2));await fs.mkdir(root);
  const options={backup:true as const,template:'{camera}',layout:'flat' as const,unknownRules:{}},none=async()=>({fields:{}});

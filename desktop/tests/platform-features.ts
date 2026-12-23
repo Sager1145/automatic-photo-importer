@@ -25,10 +25,10 @@ import { otherFilesPlace, otherFilesRoot } from '../core/other-files';
 import { portableName, portablePath } from '../folder-template';
 import type { InventoryFile } from '../shared';
 import { checkFileSizes, driveFormat, FAT32_MAX_FILE_BYTES, nativeAccess, type Access, type DriveFormat } from '../core/drive-formats';
-import { probeDestination } from '../core/destination-probe';
+import { probeDestination } from '../platform/destination-probe';
 import { denyWrite, allowWrite, ownTemporaryFolder, unixPermissions } from './fixtures/os';
 import { inventory } from '../core/inventory';
-import { registerListedSource, LISTED_PARENT } from '../core/source-fs';
+import { registerListedSource, LISTED_PARENT } from '../platform/source-fs';
 import { createHash } from 'node:crypto';
 import { recordPartial, IMPORTS, STAGING } from '../core/import-recovery';
 import { cleanResidue, findRunResidue } from '../core/residue';
@@ -63,7 +63,7 @@ export interface PlatformProfile {
   /** navigator.platform in this system's app window, and how a USB camera named "Z f" reads there. */
   navigatorPlatform: string;
   cameraPlace: string;
-  /** The folder a USB camera's files are read under while it is imported (core/source-fs): it exists nowhere on disk. */
+  /** The folder a USB camera's files are read under while it is imported (platform/source-fs): it exists nowhere on disk. */
   cameraFolder: string;
   /** Whether the system can flush a folder's entries to disk. */
   folderFlush: boolean;
@@ -510,7 +510,7 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
     await ownTemporaryFolder(t);
     const base = await realpath(await mkdtemp(join(tmpdir(), 'feature-job-cleanup-')));
     const before = new Set(await readdir(tmpdir()));
-    // A camera import reads the camera where it is (core/source-fs): its only leftovers are partial copies in the destination.
+    // A camera import reads the camera where it is (platform/source-fs): its only leftovers are partial copies in the destination.
     const original = Buffer.alloc(4000, 1);
     const camera = registerListedSource({ id: `feature-cleanup-${profile.platform}`, files: [{ relative: 'Slot 1/DCIM/100NZ_F/DSC_0001.NEF', size: original.length, modifiedMs: Date.parse('2024-02-03T12:00:00Z') }], read: async (_file, offset, length) => original.subarray(offset, offset + length) });
     try {

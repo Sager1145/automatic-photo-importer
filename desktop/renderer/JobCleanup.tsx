@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
-import type { Action, Job, JobLeftovers } from '../shared';
+import type { Job, JobLeftovers } from '../shared';
 import { cleanupOffered, cleanupWork, leftoverTotal } from '../job-cleanup';
-import { Button, ConfirmSheet } from './ui';
+import { Button, ConfirmSheet, type Dispatch } from './ui';
 import { OperationProgress } from './progress';
 import { useTranslation } from './i18n';
 
-type Dispatch = (action: Action) => void;
 /** Ready to remove: measured, not measuring or removing, nothing locked, and something to do. */
 export const canConfirmJobCleanup = (leftovers: JobLeftovers | undefined, locked: boolean) => !locked && !!leftovers?.checkedAt && !leftovers.checking && !leftovers.cleaning && !leftovers.cleaned && cleanupWork(leftovers);
 /** Called only by the confirmation button, with the latest measurement shown in the sheet. */

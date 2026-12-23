@@ -29,7 +29,7 @@ test('a failed worker reopens only on explicit refresh, preserving definitions a
  const facade=session.catalog;
  try{
   await facade.configure([library]);const run=await facade.beginScan(library.libraryId,['']);await facade.ingest(run,[record('a','Canon')]);await facade.endScan(run,'complete');assert.equal((await facade.query(query)).total,1);
-  await children[0].crash();await assert.rejects(facade.query(query),/exited/);const renamed={...library,name:'Updated while worker unavailable'},added={...library,libraryId:'configured-while-unavailable',relativeRoot:'added'};await assert.rejects(facade.configure([renamed,added]),/exited/);assert.equal(children.length,1);assert.equal(warnings.length,1);assert.equal((await facade.status(library.libraryId)).state,'error');
+  await children[0].crash();await assert.rejects(facade.query(query),/exited/);const renamed={...library,name:'Updated while worker unavailable'},added={...library,libraryId:'configured-while-unavailable',relativeRoot:'added'};await assert.rejects(facade.configure([renamed,added]),/exited/);assert.equal(children.length,1);assert.equal(warnings.length,1);await assert.rejects(facade.status(library.libraryId),/exited/);
   await Promise.all([session.reopen(),session.reopen(),session.reopen()]);assert.equal(children.length,2);assert.equal(session.catalog,facade);assert.equal(children[0].killed,1);assert.equal((await facade.query(query)).total,1);assert.equal((await facade.status(library.libraryId)).state,'idle');
   await session.reopen();assert.equal(children.length,2,'Healthy explicit refresh uses the existing process');
   assert.equal((await facade.query({...query,libraryId:added.libraryId})).total,0,'Definitions from rejected configure calls are installed on the replacement');
@@ -39,7 +39,7 @@ test('failed explicit reopen remains a stable failure until another explicit att
  const children:LocalChild[]=[];const failed=new Error('Replacement could not start');let opens=0;
  const session=createCatalogSession(onError=>{opens++;if(opens>1)throw failed;const child=new LocalChild(openCatalog(':memory:'));children.push(child);return createCatalogClient(child,{onError});});
  await session.catalog.configure([library]);await children[0].crash();await assert.rejects(session.reopen(),error=>error===failed);assert.equal(opens,2);
- await assert.rejects(session.catalog.query(query),error=>error===failed);await assert.rejects(session.catalog.configure([library]),error=>error===failed);assert.equal(opens,2);assert.equal((await session.catalog.status(library.libraryId)).error,failed.message);
+ await assert.rejects(session.catalog.query(query),error=>error===failed);await assert.rejects(session.catalog.configure([library]),error=>error===failed);assert.equal(opens,2);await assert.rejects(session.catalog.status(library.libraryId),error=>error===failed);
  await Promise.all([session.catalog.close(),session.catalog.close()]);await assert.rejects(session.reopen(),/closed/i);await assert.rejects(session.catalog.query(query),/closed/i);assert.equal(opens,2);
 });
 
@@ -48,7 +48,7 @@ test('a replacement that fails to configure is closed and does not restart from 
  const session=createCatalogSession(onError=>{const child=new LocalChild(openCatalog(':memory:'));children.push(child);const client=createCatalogClient(child,{onError});return children.length===1?client:{...client,configure:async()=>{throw error;}};});
  try{
   await session.catalog.configure([library]);await children[0].crash();await assert.rejects(session.reopen(),reason=>reason===error);assert.equal(children.length,2);assert.equal(children[1].killed,1);
-  await assert.rejects(session.catalog.query(query),reason=>reason===error);await assert.rejects(session.catalog.configure([{...library,online:false}]),reason=>reason===error);assert.equal(children.length,2);assert.equal((await session.catalog.status(library.libraryId)).online,false);
+  await assert.rejects(session.catalog.query(query),reason=>reason===error);await assert.rejects(session.catalog.configure([{...library,online:false}]),reason=>reason===error);assert.equal(children.length,2);await assert.rejects(session.catalog.status(library.libraryId),reason=>reason===error);
  }finally{await session.catalog.close();}
 });
 

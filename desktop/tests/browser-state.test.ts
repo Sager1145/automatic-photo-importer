@@ -1,7 +1,7 @@
 import test from 'node:test';
 import {readCatalogPreview} from '../renderer/browser/preview';
 import assert from 'node:assert/strict';
-import {clampPreviewWidth,minListWidth,minPreviewWidth,previewHandleWidth,defaultConfiguration,createBlock,addBlock,moveBlock,removeBlock,updateBlock,savePreset,renamePreset,deletePreset,applyPreset,readConfiguration,writeConfiguration,fieldForBlock,numericBuckets,safeDatePattern,parseNumericInput} from '../renderer/browser/configuration';
+import {clampPreviewWidth,minListWidth,minPreviewWidth,previewHandleWidth,defaultConfiguration,createBlock,addBlock,moveBlock,removeBlock,updateBlock,savePreset,renamePreset,deletePreset,applyPreset,readConfiguration,writeConfiguration,fieldForBlock,boundaryBuckets,safeDatePattern,parseBlockNumeric} from '../renderer/browser/configuration';
 import {initialBrowserState,browserReducer,effectiveSelections,facetSort,queryFor,rangeFrom,selectionFilter,LatestRequest,keyboardIntent,virtualWindow} from '../renderer/browser/state';
 import {openCatalog} from '../catalog/store';
 import {library} from './catalog-fixtures';
@@ -26,7 +26,7 @@ test('arbitrary repeated blocks retain identity and complete configuration acros
 test('configuration rejects invalid stored blocks and unsafe date tokens; custom numeric buckets preserve shared boundaries',()=>{
  assert.equal(safeDatePattern('YYYY-MM-DD'),true);assert.equal(safeDatePattern('YYYY/<script>'),false);
  assert.deepEqual(readConfiguration({getItem:()=>'{broken'}).blocks.map(b=>b.kind),['date','camera','format']);
- assert.deepEqual(numericBuckets([2.8,4,8]),[{max:2.8,maxInclusive:false},{min:2.8,max:4,maxInclusive:false},{min:4,max:8,maxInclusive:false},{min:8,maxInclusive:true}]);
+ assert.deepEqual(boundaryBuckets([2.8,4,8]),[{max:2.8,maxInclusive:false},{min:2.8,max:4,maxInclusive:false},{min:4,max:8,maxInclusive:false},{min:8,maxInclusive:true}]);
 });
 test('changing a left category clears only downstream selections and exact multi-select is OR across a block',()=>{
  let c=defaultConfiguration(); c={...c,blocks:[]};for(const k of ['camera','lens','format'] as const)c=addBlock(c,k,c.blocks.length);
@@ -56,7 +56,7 @@ test('late requests cannot replace newer selection or preview and keyboard navig
 });
 
 test('photographic range input accepts shutter fractions and units without evaluating expressions',()=>{
- assert.equal(parseNumericInput('1/125','shutter'),.008);assert.equal(parseNumericInput('0.008s','shutter'),.008);assert.equal(parseNumericInput('2s','shutter'),2);assert.equal(parseNumericInput('f/2.8','aperture'),2.8);assert.equal(parseNumericInput('50 mm','focal'),50);assert.equal(parseNumericInput('1/0','shutter'),undefined);assert.equal(parseNumericInput('2 + 3','iso'),undefined);
+ assert.equal(parseBlockNumeric('1/125','shutter'),.008);assert.equal(parseBlockNumeric('0.008s','shutter'),.008);assert.equal(parseBlockNumeric('2s','shutter'),2);assert.equal(parseBlockNumeric('f/2.8','aperture'),2.8);assert.equal(parseBlockNumeric('50 mm','focal'),50);assert.equal(parseBlockNumeric('1/0','shutter'),undefined);assert.equal(parseBlockNumeric('2 + 3','iso'),undefined);
 });
 
 test('placement filters stay independent of virtual hierarchy and disappear on clear',()=>{

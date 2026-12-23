@@ -5,7 +5,7 @@ import { access } from 'node:fs/promises';
 import path from 'node:path';
 import type { CardContents, Source, SourceDetails } from '../shared';
 import { slotMedia } from '../camera-slots';
-import { registerListedSource, type ListedFile } from '../core/source-fs';
+import { registerListedSource, type ListedFile } from './source-fs';
 import { windowsCameraBridgeArgs } from './windows-camera';
 
 interface Camera {name:string;cameraID:string;storages?:unknown;problem?:unknown;unanswered?:unknown;loading?:unknown;vendor?:unknown;battery?:unknown;serial?:unknown;summary?:unknown;}
@@ -246,7 +246,7 @@ export function cameraOf(source:Pick<Source,'path'|'transport'>):{cameraID:strin
   return {cameraID:decodeURIComponent(camera!),...(storage?{storageID:decodeURIComponent(storage)}:{})};
 }
 /** Opens a camera for an import without downloading anything: its files are listed (names, folders, sizes, dates),
- * then made readable under a folder path of their own (core/source-fs), so the import plans from the list, reads only
+ * then made readable under a folder path of their own (platform/source-fs), so the import plans from the list, reads only
  * what it needs (headers for capture dates, contents to compare with the library) straight from the camera, and writes
  * new files only into the destination. `cleanup` makes the path unreadable again. */
 export async function prepareCamera(source:Source, signal?:AbortSignal, onProgress?:(completed:number,total:number)=>void):Promise<{path:string;cleanup():Promise<void>}> {

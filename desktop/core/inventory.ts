@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { sourceAware } from './source-fs';
+import { sourceAware } from '../platform/source-fs';
 import path from 'node:path';
 import type { Inventory, InventoryFile, Listing, SkippedFile, SystemFile, UnknownDefault, UnknownFileRule } from '../shared';
 import { finderAliasFile, knownSystemFile } from './known-files';

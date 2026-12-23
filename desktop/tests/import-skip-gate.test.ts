@@ -5,7 +5,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import path from 'node:path';
 import os from 'node:os';
 import {plan,type PlanProgress} from '../core';
-import {placementId,placementScope,replacePlacement} from '../platform/placement-memory';
+import {placementId,placementScope,replacePlacement} from '../core/memories';
 import {ruleOptions,rulesScope} from '../routing-options';
 import {defaultPreferences} from '../preferences';
 import type {Preferences} from '../shared';

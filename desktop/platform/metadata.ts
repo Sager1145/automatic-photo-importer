@@ -5,15 +5,16 @@ import * as nodeFs from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import type { DuplicateExif, Exposure, Metadata, ShutterNote } from '../shared';
-import { djiProduct } from './dji-models';
+import { djiProduct } from '../core/dji-models';
 import { streams, STREAMS, ROUTING_BATCH } from '../core/devices';
 import { exactStatKey } from '../core/paths';
-import { isListedPath, listedFile, readListed, sourceAware } from '../core/source-fs';
+import { isListedPath, listedFile, readListed, sourceAware } from './source-fs';
 import { cpuWorkers, governor, scaledByBudget } from '../resource-limits';
 import { log } from '../logger';
 import { nameOrigin, SCREENSHOT_SOFTWARE } from '../core/other-files';
+import { captureZone, validCaptureClock, validCaptureDay } from '../capture-time';
 
-// A camera file (core/source-fs) is looked at like any other.
+// A camera file (platform/source-fs) is looked at like any other.
 const {stat}=sourceAware(nodeFs);
 let reader:ExifTool|undefined;
 /** Today's formula (2 to 6, half the cores), capped by the CPU thread limit. */
@@ -28,21 +29,17 @@ function find(entries:TagEntries, names:string[]):unknown {
   for(const name of names)for(const [key,value] of entries)if(tagName(key)===name && value!==undefined && value!==null)return value;
 }
 function timezone(value:unknown):string|undefined {
-  if(typeof value!=='string')return undefined;
-  const zone=value.trim();if(zone==='Z')return zone;
-  const match=zone.match(/^([+-])(\d{2}):?(\d{2})$/);
-  return match&&+match[2]<=23&&+match[3]<=59?`${match[1]}${match[2]}:${match[3]}`:undefined;
+  return typeof value==='string'?captureZone(value):undefined;
 }
 function captureDate(value:unknown):string|undefined {
   if(typeof value!=='string')return undefined;
   const date=value.trim().match(/^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(\.\d+)?([+-]\d{2}:?\d{2}|Z)?$/);
   if(!date)return undefined;
   const [,year,month,day,hour,minute,second,fraction='',zone='']=date;
-  if(+month<1||+month>12||+day<1||+day>31||+hour>23||+minute>59||+second>59)return undefined;
-  const calendar=`${year}-${month}-${day}`,parsed=new Date(`${calendar}T00:00:00Z`);
-  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==calendar||(zone&&!timezone(zone)))return undefined;
+  const calendar=validCaptureDay(year,month,day),offset=zone?captureZone(zone):undefined;
+  if(!calendar||!validCaptureClock(hour,minute,second)||(zone&&!offset))return undefined;
   // Preserve the capture wall clock: folder grouping must not shift dates through UTC conversion.
-  return `${calendar}T${hour}:${minute}:${second}${fraction}${timezone(zone)??''}`;
+  return `${calendar}T${hour}:${minute}:${second}${fraction}${offset??''}`;
 }
 function dateParts(date:string){const match=date.match(/^(.{19})(\.\d+)?(Z|[+-]\d{2}:\d{2})?$/)!;return {clock:match[1],fraction:match[2]??'',zone:match[3]??''};}
 function dates(entries:TagEntries,name:string){return entries.filter(([key])=>tagName(key)===name).flatMap(([key,value])=>{const date=captureDate(value);return date?[{key,date}]:[];});}
@@ -464,7 +461,7 @@ async function readRouting(file:string,dev:bigint,key:string,background=false,si
   inFlight.set(slot,read);
   return read.finally(()=>inFlight.delete(slot));
 }
-/** What ExifTool reads of a camera file (core/source-fs), taken from the camera by range: nothing is downloaded. Most
+/** What ExifTool reads of a camera file (platform/source-fs), taken from the camera by range: nothing is downloaded. Most
  * formats keep their metadata at the start (EXIF in a JPEG or TIFF-based RAW, the RAF header and its JPEG), so the
  * first LISTED_HEAD bytes are enough; ExifTool is told how big the whole file is, and -fast keeps it from looking for
  * trailers. A QuickTime or ISO base media file (MOV, MP4, HEIF, CR3) keeps it in boxes anywhere, its movie box often

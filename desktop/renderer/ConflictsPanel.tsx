@@ -3,11 +3,11 @@ import { ChevronDown, CircleAlert, CheckCircle2, CopyPlus, FolderOpen, LoaderCir
 import { isLive, type ConflictChoice, type ConflictSummary, type ImportConflict, type Job, type Thumbnail } from '../shared';
 import { useTranslation } from './i18n';
 import { Button, Icon, type Dispatch } from './ui';
+import { basename, parentOf } from './paths';
 
 /** Rows shown at first, and added by Show more: an import found again holds thousands. */
 export const CONFLICT_PAGE = 200;
-const baseName = (file: string) => file.split(/[\\/]/).filter(Boolean).at(-1) ?? file;
-const folderOf = (file: string) => { const parts = file.split(/[\\/]/); parts.pop(); return parts.join(file.includes('\\') ? '\\' : '/'); };
+
 
 /** How long the line confirming a bulk choice stays. */
 export const BULK_STATUS_MS = 5000;
@@ -83,8 +83,8 @@ function ConflictRow({ item, act, jobId, choose }: { item: ImportConflict; act: 
   const status = item.state === 'applying' ? t("Applying…") : item.state === 'done' ? (item.choice === 'overwrite' ? t("Overwritten") : t("Kept both")) : item.state === 'failed' ? t("Failed") : item.undone ? t("Undone") : undefined;
   return <li className="conflict-row" data-testid="conflict-row" data-conflict-id={item.id} data-state={item.state} data-choice={item.choice}>
     <div className="conflict-row-head">
-      <button type="button" className="conflict-row-name" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} title={item.relative}><Icon icon={ChevronDown} size={14} className={expanded ? 'is-open' : ''} /><strong>{baseName(item.relative)}</strong><small>{formatBytes(item.size)}</small></button>
-      <div className="conflict-choices" role="group" aria-label={t("Choice for {name}", { name: baseName(item.relative) })}>
+      <button type="button" className="conflict-row-name" aria-expanded={expanded} onClick={() => setExpanded(value => !value)} title={item.relative}><Icon icon={ChevronDown} size={14} className={expanded ? 'is-open' : ''} /><strong>{basename(item.relative)}</strong><small>{formatBytes(item.size)}</small></button>
+      <div className="conflict-choices" role="group" aria-label={t("Choice for {name}", { name: basename(item.relative) })}>
         {options.map(([choice, label]) => <button key={choice} type="button" className="conflict-choice" aria-pressed={item.choice === choice} disabled={locked} data-choice={choice} onClick={() => choose(choice, [item.id])}>{label}</button>)}
       </div>
       {status && <span className={`conflict-status is-${item.state}`} data-testid="conflict-status">{item.state === 'done' && <Icon icon={CheckCircle2} size={13} />}{status}</span>}
@@ -95,7 +95,7 @@ function ConflictRow({ item, act, jobId, choose }: { item: ImportConflict; act: 
       <dl>
         <div><dt>{t("Incoming file")}</dt><dd>{item.relative}</dd></div>
         <div><dt>{t("In the library")}</dt><dd>{item.existing}<Button kind="quiet" icon={FolderOpen} aria-label={t("Show in folder")} onClick={() => act({ type: 'reveal', path: item.existing })} /></dd></div>
-        <div><dt>{t("Folder")}</dt><dd>{folderOf(item.existing)}</dd></div>
+        <div><dt>{t("Folder")}</dt><dd>{parentOf(item.existing)}</dd></div>
         <div><dt>{t("Size")}</dt><dd>{formatBytes(item.size)}</dd></div>
         {item.captureTimeMs !== undefined && <div><dt>{t("Taken")}</dt><dd>{new Date(item.captureTimeMs).toLocaleString(language)}</dd></div>}
         {item.camera && <div><dt>{t("Camera")}</dt><dd>{item.camera}</dd></div>}

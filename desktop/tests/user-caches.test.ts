@@ -4,9 +4,9 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {gzipSync} from 'node:zlib';
-import {cacheRecord,readCache} from '../platform/user-caches';
-import {loadListingHint,listingScope} from '../platform/listing-memory';
-import {loadPlacement} from '../platform/placement-memory';
+import {cacheRecord,readCache} from '../core/user-caches';
+import {loadListingHint,listingScope} from '../core/memories';
+import {loadPlacement} from '../core/memories';
 
 test('this Mac\'s caches are read in the v5 shape only; the earlier shape is ignored, not converted',async t=>{
  const store=await fs.mkdtemp(path.join(os.tmpdir(),'user-caches-'));t.after(()=>fs.rm(store,{recursive:true,force:true}));

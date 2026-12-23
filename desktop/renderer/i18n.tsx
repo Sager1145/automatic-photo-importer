@@ -577,6 +577,8 @@ Not photos or videos. Change this in Settings.|不是照片或视频。可在设
 Nothing moves until you apply.|应用之前不会移动任何文件。|套用之前不會移動任何檔案。|適用するまで何も移動しません。
 One verified copy.|一份校验过的副本。|一份驗證過的副本。|検証済みコピーを1つ保存します。
 Reads each copy back to confirm it. Off is faster.|重新读取每个副本以确认无误。关闭会更快。|重新讀取每個副本以確認無誤。關閉會更快。|各コピーを読み直して確認します。オフにすると速くなります。
+Quick match files already in the backup|快速匹配备份中已有的文件|快速比對備份中已有的檔案|バックアップ済みのファイルをクイック照合
+A file with the same name, size and capture details as one in the backup, and the same first and last 64 KB, is skipped without being read in full. A few are still read in full as spot checks. Off reads every such file in full: slower, but each one is proven identical byte for byte.|与备份中某个文件的名称、大小和拍摄信息相同，且开头和结尾各 64 KB 也相同的文件，会直接跳过，不再完整读取。仍会抽查少量文件并完整读取。关闭后会完整读取每个这样的文件：更慢，但能逐字节证明完全相同。|與備份中某個檔案的名稱、大小和拍攝資訊相同，且開頭和結尾各 64 KB 也相同的檔案，會直接略過，不再完整讀取。仍會抽查少量檔案並完整讀取。關閉後會完整讀取每個這樣的檔案：較慢，但能逐位元組證明完全相同。|名前・サイズ・撮影情報がバックアップ内のファイルと同じで、先頭と末尾の 64 KB も一致するファイルは、全体を読まずにスキップします。一部は抜き取り検査として全体を読み込みます。オフにすると該当するファイルをすべて全体まで読み込みます。遅くなりますが、1 バイト単位で同一であることを確認できます。
 Clean up Mac system files|清理 Mac 系统文件|清理 Mac 系統檔案|Mac のシステムファイルを整理
 Skips Finder's .DS_Store and ._ files when importing and removes them from folders the app writes to. ._ files holding tags or other data are kept.|导入时跳过 Finder 的 .DS_Store 和 ._ 文件，并从本应用写入的文件夹中删除它们。含有标签或其他数据的 ._ 文件会保留。|匯入時略過 Finder 的 .DS_Store 和 ._ 檔案，並從本應用程式寫入的資料夾中刪除它們。含有標籤或其他資料的 ._ 檔案會保留。|読み込み時に Finder の .DS_Store と ._ ファイルをスキップし、このアプリが書き込むフォルダーから削除します。タグなどのデータを含む ._ ファイルは残します。
 Skip files with errors and continue|跳过出错的文件并继续|略過出錯的檔案並繼續|エラーのファイルをスキップして続行

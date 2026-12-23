@@ -1,4 +1,4 @@
-// Append these rows to the existing four-locale catalog during integration.
+// Rows for the shared four-locale catalog (joined in i18n.tsx).
 export const settingsTranslationRows = `
 CPU and memory|CPU 和内存|CPU 與記憶體|CPU とメモリ
 1 session|1 次会话|1 次工作階段|1 セッション

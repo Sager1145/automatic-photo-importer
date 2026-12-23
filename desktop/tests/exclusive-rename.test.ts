@@ -5,7 +5,7 @@ import {constants} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {spawn} from 'node:child_process';
-import {exclusiveRename} from '../platform/exclusive-rename';
+import {exclusiveRename,linkExclusiveRename} from '../platform/exclusive-rename';
 import {nativeCameraHelperPath} from '../platform/camera-bridge';
 
 /** The exclusive rename is the macOS native helper's renameatx_np(RENAME_EXCL); other systems refuse it. */
@@ -74,4 +74,16 @@ for(const invalid of ['traversal','source replaced','source symlink','non-direct
   assert.equal(await fs.readFile(f.source,'utf8'),invalid==='source replaced'?'replacement':'source bytes');
   await assert.rejects(fs.stat(f.target),{code:'ENOENT'});
  }finally{await input.close();await folder.close();}
+});
+
+test('the link-based exclusive rename (Windows/Linux) preserves the inode and refuses an occupied name',async t=>{
+ const f=await fixture(t),before=await fs.stat(f.source);
+ await fs.writeFile(f.target,'other writer');
+ await assert.rejects(linkExclusiveRename(f.source,f.target),{code:'EEXIST'});
+ assert.equal(await fs.readFile(f.target,'utf8'),'other writer');
+ assert.equal(await fs.readFile(f.source,'utf8'),'source bytes');
+ await fs.unlink(f.target);await linkExclusiveRename(f.source,f.target);
+ assert.equal((await fs.stat(f.target)).ino,before.ino);
+ assert.equal(await fs.readFile(f.target,'utf8'),'source bytes');
+ await assert.rejects(fs.stat(f.source),{code:'ENOENT'});
 });

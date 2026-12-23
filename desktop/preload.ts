@@ -26,7 +26,7 @@ contextBridge.exposeInMainWorld('importer',{
  thumbnail:(path:string,size?:number):Promise<Thumbnail>=>ipcRenderer.invoke('importer:thumbnail',path,size),
  summary:(path:string):Promise<Metadata>=>ipcRenderer.invoke('importer:summary',path),
  exif:(path:string):Promise<Metadata>=>ipcRenderer.invoke('importer:exif',path),
- duplicateGroups:():Promise<DuplicateGroup[]>=>ipcRenderer.invoke('importer:duplicates'),
+ duplicateGroups:():Promise<DuplicateGroup[]>=>ipcRenderer.invoke('importer:duplicateGroups'),
  errorPaths:(jobId:string,code:string):Promise<string[]>=>ipcRenderer.invoke('importer:errorPaths',jobId,code),
  conflicts:(jobId:string):Promise<ImportConflict[]>=>ipcRenderer.invoke('importer:conflicts',jobId)
 });

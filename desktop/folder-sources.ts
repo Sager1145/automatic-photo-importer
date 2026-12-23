@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type {Message} from './messages';
-import {sourceInsideBackup} from './platform/destination-roots';
+import {sourceInsideBackup} from './core/destination-roots';
 import {folderCapacity,folderDrive,mountedVolumes,type MountedVolume} from './platform/volumes';
 import type {Source} from './shared';
 

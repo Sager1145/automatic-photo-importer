@@ -1,9 +1,10 @@
-import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import type { DestinationStatus, DriveActivity, Source } from '../shared';
 import { RateMeter } from '../rate-meter';
 import { volumeOf, type MountedVolume } from './volumes';
+import { psLineHost } from './ps-line';
 
 const exec = promisify(execFile);
 /** Cumulative IOBlockStorageDriver "Statistics" of one block-storage driver (one physical disk).
@@ -286,27 +287,17 @@ export async function linuxDiskCounters(wanted:ReadonlySet<string>):Promise<Map<
 /** Windows: one PowerShell kept running for the meter, asked for a reading by a line on stdin: starting PowerShell
  * every second would cost more than the reading. CIM class and property names are the same in every Windows
  * language (the counter paths typeperf takes are translated). It ends when its stdin closes. */
-let windowsReader:{child:ChildProcessWithoutNullStreams;waiting:((line:string)=>void)[];buffer:string}|undefined;
 const windowsScript="$q='SELECT Name,DiskReadBytesPersec,DiskWriteBytesPersec,DiskReadsPersec,DiskWritesPersec,PercentDiskReadTime,PercentDiskWriteTime,PercentIdleTime,Timestamp_Sys100NS FROM Win32_PerfRawData_PerfDisk_PhysicalDisk';while($null -ne [Console]::In.ReadLine()){try{[Console]::Out.WriteLine((ConvertTo-Json -Compress -InputObject @(Get-CimInstance -Query $q|Select-Object Name,DiskReadBytesPersec,DiskWriteBytesPersec,DiskReadsPersec,DiskWritesPersec,PercentDiskReadTime,PercentDiskWriteTime,PercentIdleTime,Timestamp_Sys100NS)))}catch{[Console]::Out.WriteLine('[]')}}";
+const diskHost=psLineHost(windowsScript,{goneValue:'[]'});
 export function windowsDiskCounters(wanted:ReadonlySet<string>):Promise<Map<string,Counters>> {
-  if(!windowsReader||windowsReader.child.exitCode!==null){
-    const child=spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(windowsScript,'utf16le').toString('base64')],{stdio:['pipe','pipe','pipe'],windowsHide:true});
-    const reader={child,waiting:[] as ((line:string)=>void)[],buffer:''};windowsReader=reader;
-    child.stdout.setEncoding('utf8');child.stderr.resume();
-    child.stdout.on('data',(text:string)=>{reader.buffer+=text;let at:number;while((at=reader.buffer.indexOf('\n'))>=0){const line=reader.buffer.slice(0,at);reader.buffer=reader.buffer.slice(at+1);reader.waiting.shift()?.(line);}});
-    const gone=()=>{if(windowsReader===reader)windowsReader=undefined;for(const done of reader.waiting.splice(0))done('[]');};
-    child.on('exit',gone);child.on('error',gone);child.stdin.on('error',gone);
-  }
-  const reader=windowsReader!;
+  // The first reading also starts PowerShell and loads CIM: it gets longer.
   return new Promise((resolve,reject)=>{
-    // The first reading also starts PowerShell and loads CIM: it gets longer.
-    const timer=setTimeout(()=>{reader.waiting=reader.waiting.filter(item=>item!==done);reject(new Error('Disk counters timed out.'));},10000);
-    const done=(line:string)=>{clearTimeout(timer);resolve(pick(parseWindowsDiskCounters(line),wanted));};
-    reader.waiting.push(done);reader.child.stdin.write('sample\n');
+    const timer=setTimeout(()=>{reject(new Error('Disk counters timed out.'));},10000);
+    diskHost.ask('sample').then(line=>{clearTimeout(timer);resolve(pick(parseWindowsDiskCounters(line),wanted));});
   });
 }
 /** Ends the Windows counter reader, if one runs. */
-export function closeDiskCounters():void {const reader=windowsReader;windowsReader=undefined;try{reader?.child.kill();}catch{/* Already gone. */}}
+export function closeDiskCounters():void {diskHost.close('kill');}
 /** This system's native counter reader: ioreg on macOS, PowerShell CIM on Windows, /proc/diskstats on Linux.
  * macOS sub-samples (3 probes × 200 ms ≈ 400 ms span) so utilization reads real wall-clock busy time instead of the
  * service-time ratio, which pegs at 100% whenever any concurrent I/O is in flight. Linux and Windows get wall-busy from

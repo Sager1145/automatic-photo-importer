@@ -1,4 +1,4 @@
-/** Add these rows to i18n's catalog on integration. Column order: English | 简体 | 繁體 | 日本語. */
+/** Rows for i18n's catalog. Column order: English | 简体 | 繁體 | 日本語. */
 export const workspaceTranslationRows = `
 Add folder…|添加文件夹…|加入資料夾…|フォルダーを追加…
 Library tools|资料库工具|資料庫工具|ライブラリツール

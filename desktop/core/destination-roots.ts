@@ -1,10 +1,11 @@
 import path from 'node:path';
 import type {DestinationStatus,Preferences,Source} from '../shared';
 import {requiredDestinations} from '../shared';
-import {makeParent,syncParents,within} from '../core/paths';
+import {makeParent,syncParents,within} from './paths';
 import {checkBackupFolders} from '../routing-options';
-import {existingAncestor,mountedVolumes,validateDestination,type MountedVolume} from './volumes';
+import {existingAncestor,mountedVolumes,validateDestination,type MountedVolume} from '../platform/volumes';
 import {message,MessageError,type Message} from '../messages';
+import {commonParent} from '../paths';
 import * as fs from 'node:fs/promises';
 
 type Folders=Pick<Preferences,'destinations'|'destinationIds'|'mediaLayout'|'videoDestinations'|'videoDestinationIds'>;
@@ -29,9 +30,7 @@ export function libraryAnchor(prefs:Folders,index:number):string|undefined {
  const [photo,video]=libraryRoots(prefs,index);
  if(!photo)return undefined;if(!video)return photo;
  if((prefs.destinationIds?.[index]??'')!==(prefs.videoDestinationIds?.[index]??''))return undefined;
- let anchor=path.dirname(path.resolve(photo));
- while(!within(path.resolve(video),anchor)){const parent=path.dirname(anchor);if(parent===anchor)return undefined;anchor=parent;}
- return anchor;
+ return commonParent(photo,video);
 }
 
 /** Validate the destinations a copy policy needs and create their backup folders. `sources`

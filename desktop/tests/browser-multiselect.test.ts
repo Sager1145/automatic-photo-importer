@@ -10,7 +10,7 @@ import type {BrowserAPI} from '../renderer/browser/api';
 import {addBlock,createBlock,defaultConfiguration} from '../renderer/browser/configuration';
 import {browserReducer,chosenFiles,effectiveFiles,effectiveSelections,fileSelected,fileSelectionCount,initialBrowserState,noFiles,queryFor,selectionFilter} from '../renderer/browser/state';
 import {PagedList} from '../renderer/browser/use-paged';
-import {VirtualList} from '../renderer/browser/VirtualList';
+import {BrowserList} from '../renderer/browser/BrowserList';
 import {ColumnCheckAll} from '../renderer/browser/ColumnCheckAll';
 import {openCatalog} from '../catalog/store';
 import {library,record} from './catalog-fixtures';
@@ -198,11 +198,11 @@ test('checking a row keeps the column’s pick, unless it checks the picked row 
 
 test('the rows show their checkbox, the picked row and the checked ones; the real folders have no checkboxes',()=>{
  const rows=[{key:'a',label:'Alpha',count:3},{key:'b',label:'Beta',count:2},{key:'c',label:'Gamma'}];
- const html=render(createElement(VirtualList,{rows,label:'List',checked:['a'],picked:'b',onPick:()=>{},onCheck:()=>{}}));
+ const html=render(createElement(BrowserList,{rows,label:'List',checked:['a'],picked:'b',onPick:()=>{},onCheck:()=>{}}));
  assert.equal(html.match(/data-testid="row-check"/g)?.length,3);assert.match(html,/aria-multiselectable="true"/);
  assert.match(html,/role="option" aria-selected="true" data-row-key="a" class="browser-row is-checked"[^>]*><label class="browser-row-check"><input type="checkbox" tabindex="-1" data-testid="row-check" aria-label="Select Alpha" checked=""\/><\/label><span>Alpha<\/span><small>3<\/small>/);
  assert.match(html,/aria-selected="true" data-row-key="b" data-picked="true" class="browser-row is-active is-picked"/,'the picked row also has the keyboard cursor');assert.match(html,/aria-selected="false" data-row-key="c" class="browser-row"/);
- const folders=render(createElement(VirtualList,{rows,label:'Folders',checkable:false,picked:'b',onPick:()=>{}}));
+ const folders=render(createElement(BrowserList,{rows,label:'Folders',checkable:false,picked:'b',onPick:()=>{}}));
  assert.doesNotMatch(folders,/row-check/);assert.match(folders,/aria-multiselectable="false"/);assert.match(folders,/class="browser-virtual-list is-single"/);assert.match(folders,/data-row-key="b" data-picked="true"[^>]*><span>Beta<\/span>/);
  assert.match(html,/data-row-key="a"[^>]*aria-description="Checked"/);assert.match(html,/data-row-key="b"[^>]*aria-description="Shown for now, not checked"/,'screen readers tell a checked row from a picked one');assert.doesNotMatch(html,/data-row-key="c"[^>]*aria-description/);assert.doesNotMatch(folders,/aria-description/);
  const master=(state:'none'|'some'|'all',disabled=false,name?:string)=>render(createElement(ColumnCheckAll,{state,disabled,name,onChange:()=>{}}));

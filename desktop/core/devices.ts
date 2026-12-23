@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { isListedPath, sourceAware } from './source-fs';
+import { isListedPath, sourceAware } from '../platform/source-fs';
 import path from 'node:path';
 import { volumeAt } from '../platform/volumes';
 import { cpuWorkers, governor, memoryBudgetBytes, type MemoryGovernor } from '../resource-limits';

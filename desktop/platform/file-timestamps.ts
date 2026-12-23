@@ -1,4 +1,5 @@
-import {spawn,type ChildProcessWithoutNullStreams} from 'node:child_process';
+import {spawn} from 'node:child_process';
+import {psLineHost} from './ps-line';
 import type {FileHandle} from 'node:fs/promises';
 import type {BigIntStats} from 'node:fs';
 import {nativeCameraHelperPath} from './camera-bridge';
@@ -39,30 +40,15 @@ public static class Created {
 $in=New-Object IO.StreamReader([Console]::OpenStandardInput(),(New-Object Text.UTF8Encoding $false))
 while($null -ne ($line=$in.ReadLine())){$p=$line.Split([char]9);try{[Console]::Out.WriteLine([Created]::Set($p[0],[int64]$p[1]))}catch{[Console]::Out.WriteLine('error '+$_.Exception.Message)}}
 `;
-let createdHelper:{child:ChildProcessWithoutNullStreams;waiting:((line:string)=>void)[];buffer:string}|undefined;
 /** A Win32 path that is not limited to 260 characters. */
 const longPath=(file:string)=>file.startsWith('\\\\?\\')?file:file.startsWith('\\\\')?`\\\\?\\UNC\\${file.slice(2)}`:`\\\\?\\${file}`;
+const createdHost=psLineHost(createdScript,{goneValue:'error the helper ended',holdWhileWaiting:true});
 function setWindowsCreated(file:string,createdMs:number):Promise<string> {
- if(!createdHelper||createdHelper.child.exitCode!==null){
-  const child=spawn('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(createdScript,'utf16le').toString('base64')],{stdio:['pipe','pipe','pipe'],windowsHide:true});
-  const helper={child,waiting:[] as ((line:string)=>void)[],buffer:''};createdHelper=helper;
-  child.stdout.setEncoding('utf8');child.stderr.resume();
-  child.stdout.on('data',(text:string)=>{helper.buffer+=text;let at:number;while((at=helper.buffer.indexOf('\n'))>=0){const line=helper.buffer.slice(0,at).trim();helper.buffer=helper.buffer.slice(at+1);helper.waiting.shift()?.(line);}hold(helper);});
-  const gone=()=>{if(createdHelper===helper)createdHelper=undefined;for(const done of helper.waiting.splice(0))done('error the helper ended');};
-  child.on('exit',gone);child.on('error',gone);child.stdin.on('error',gone);
- }
- const helper=createdHelper!;
- // FILETIME: 100 ns intervals since 1601.
  const filetime=BigInt(Math.round(createdMs))*10000n+116444736000000000n;
- return new Promise(resolve=>{helper.waiting.push(resolve);hold(helper);helper.child.stdin.write(`${longPath(file)}\t${filetime}\n`);});
-}
-/** The helper keeps the app (or a test) running only while it owes an answer. */
-function hold(helper:{child:ChildProcessWithoutNullStreams;waiting:unknown[]}):void {
- const method=helper.waiting.length?'ref':'unref';
- helper.child[method]();for(const stream of [helper.child.stdin,helper.child.stdout,helper.child.stderr])(stream as unknown as Record<string,(()=>void)|undefined>)[method]?.();
+ return createdHost.ask(`${longPath(file)}\t${filetime}`);
 }
 /** Ends the Windows Created-date helper, if one runs. */
-export function closeFileTimestamps():void {const helper=createdHelper;createdHelper=undefined;try{helper?.child.stdin.end();}catch{/* Already gone. */}}
+export function closeFileTimestamps():void {createdHost.close('end');}
 /** The filesystem refused the value's range, or stored a different (clamped or unchanged) date. */
 class UnstorableDate extends Error {}
 const rangeCodes=new Set(['EINVAL','EOVERFLOW','ERANGE']);

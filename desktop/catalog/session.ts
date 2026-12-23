@@ -1,10 +1,10 @@
-import type {Catalog,CatalogLibrary,CatalogStatus} from './types';
+import type {Catalog,CatalogLibrary} from './types';
 
 export interface CatalogSession {catalog:Catalog;/** Reopens only after failure, and only when explicitly called. */reopen():Promise<void>;}
 /** Stable ownership facade: worker failure never starts a replacement by itself. */
 export function createCatalogSession(open:(onError:(error:Error)=>void)=>Catalog,options:{onError?:(error:Error)=>void}={}):CatalogSession {
  let generation=0,failure:Error|undefined,closed=false,reopening:Promise<void>|undefined,closing:Promise<void>|undefined;
- const closedError=new Error('Catalog session is closed.'),definitions=new Map<string,CatalogLibrary>(),statuses=new Map<string,CatalogStatus>();
+ const closedError=new Error('Catalog session is closed.'),definitions=new Map<string,CatalogLibrary>();
  const failed=(error:Error)=>{failure=error;options.onError?.(error);};
  const start=()=>{const owner=++generation;return open(error=>{if(!closed&&owner===generation)failed(error);});};
  let current=start();
@@ -30,13 +30,9 @@ export function createCatalogSession(open:(onError:(error:Error)=>void)=>Catalog
   records:(...args)=>invoke('records',args),file:(...args)=>invoke('file',args),companions:(...args)=>invoke('companions',args),
   beginScan:(...args)=>invoke('beginScan',args),ingest:(...args)=>invoke('ingest',args),endScan:(...args)=>invoke('endScan',args),
   apply:(...args)=>invoke('apply',args),query:(...args)=>invoke('query',args),directories:(...args)=>invoke('directories',args),facets:(...args)=>invoke('facets',args),
-  async status(id){
-   if(closed)throw closedError;
-   if(reopening)await reopening.catch(()=>{});
-   if(closed)throw closedError;
-   if(failure){const previous=statuses.get(id),definition=definitions.get(id);return {...(previous??{libraryId:id,online:definition?.online??false,revision:0,progress:{discovered:0,read:0,failed:0},total:0,checked:0,misplaced:0,unclassifiable:0,unchecked:0}),online:definition?.online??previous?.online??false,dirty:true,state:'error',error:failure.message};}
-   const status=await invoke('status',[id]);statuses.set(id,status);return status;
-  },close,
+  // A failed session fails every call alike, status included: shaping an error status is the
+  // coordinator's one job (it owns the binding and the dirty flag), not an RPC layer's.
+  status:(...args)=>invoke('status',args),close,
  };
  function reopen():Promise<void>{
   if(closed)return Promise.reject(closedError);

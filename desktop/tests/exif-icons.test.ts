@@ -49,7 +49,7 @@ test('the browser Full EXIF shows the curated categories with icons, then every 
  const fields:Record<string,unknown>={'ExifIFD:FNumber':2.8,'ExifIFD:ExposureTime':.004,'IFD0:Model':'Nikon Z6','GPS:GPSLatitude':48.1,'XMP-dc:Subject':'cat','Odd:Thing':1};
  const html=renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:createElement(FullExif,{metadata:{camera:'Nikon Z6',exposure:{aperture:2.8,exposureTime:.004},fields}})}));
  assert.match(html,/<section class="browser-exif-category" data-category="exposure"><h4><svg[^]*?<\/svg>Exposure<\/h4>/);
- assert.match(html,/<div><svg[^>]*browser-field-icon[^>]*>(?:(?!<\/svg>)[^])*<\/svg><dt>Aperture<\/dt><dd>f\/2\.8<\/dd><\/div>/);
+  assert.match(html,/<div><dt><svg[^>]*exif-field-icon[^>]*>(?:(?!<\/svg>)[^])*<\/svg>Aperture<\/dt><dd>f\/2\.8<\/dd><\/div>/);
  assert.match(html,/<details class="browser-exif-all"><summary>All tags <small>6<\/small><\/summary><div class="browser-exif-scroll"/);
  const raw=html.slice(html.indexOf('browser-exif-scroll'));
  assert.equal((raw.match(/<dt>/g)??[]).length,6);assert.equal((raw.match(/<div style="height:72px"><svg/g)??[]).length,6,'every raw tag has an icon');

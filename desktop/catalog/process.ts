@@ -1,6 +1,6 @@
 import {utilityProcess} from 'electron';
 import path from 'node:path';
-import type {Catalog,CatalogLibrary,CatalogStatus} from './types';
+import type {Catalog,CatalogStatus} from './types';
 
 /** Small utility-process seam permits lifecycle tests without a second SQLite owner. */
 export interface CatalogChild {
@@ -19,8 +19,6 @@ export function createCatalogClient(child:CatalogChild,options:Pick<CatalogProce
  let closing=false;
  let closed=false;
  const pending=new Map<number,{resolve:(result:any)=>void;reject:(error:Error)=>void}>();
- const libraries=new Map<string,CatalogLibrary>();
- const statuses=new Map<string,CatalogStatus>();
  const failed=(error:Error)=>{
   if(failure||closed)return;
   failure=error;
@@ -48,17 +46,13 @@ export function createCatalogClient(child:CatalogChild,options:Pick<CatalogProce
   });
  };
  return {
-  async configure(definitions){await request<void>('configure',[definitions]);for(const definition of definitions)libraries.set(definition.libraryId,definition);},
+  async configure(definitions){await request<void>('configure',[definitions]);},
   records:(...args)=>request('records',args),file:(...args)=>request('file',args),companions:(...args)=>request('companions',args),
   beginScan:(...args)=>request('beginScan',args),ingest:(...args)=>request('ingest',args),endScan:(...args)=>request('endScan',args),
   apply:(...args)=>request('apply',args),query:(...args)=>request('query',args),directories:(...args)=>request('directories',args),facets:(...args)=>request('facets',args),
-  async status(id){
-   if(failure){
-    const previous=statuses.get(id);const definition=libraries.get(id);
-    return {...(previous??{libraryId:id,online:definition?.online??false,revision:0,progress:{discovered:0,read:0,failed:0},total:0,checked:0,misplaced:0,unclassifiable:0,unchecked:0}),dirty:true,state:'error',error:failure.message};
-   }
-   const status=await request<CatalogStatus>('status',[id]);statuses.set(id,status);return status;
-  },
+  // A dead worker rejects status like every other call; synthesizing a plausible empty library here
+  // hid the failure behind plausible counts. The coordinator shapes the one error status.
+  status:(...args)=>request<CatalogStatus>('status',args),
   async close(){
    if(closed)return;
    if(failure){closed=true;child.kill();return;}

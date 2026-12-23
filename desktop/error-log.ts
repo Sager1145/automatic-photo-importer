@@ -1,5 +1,7 @@
 import type {AppState,Job,JobIssueGroup} from './shared';
 import {message as makeMessage,text,type Message} from './messages';
+import {driveName} from './paths';
+export {driveName} from './paths';
 
 export type ErrorKind='app'|'source'|'destination'|'organization'|'metadata'|'format';
 /** An error failed or stopped something. A warning is informational: nothing was left undone. */
@@ -25,9 +27,6 @@ export const groupedCodes=new Set<string>(['staging-left','unreadable','zero-byt
 export interface LoggedError {/** Stable code of the kind of problem, see codeOf. */code:string;/** A grouped entry stands for this many problems; items are the first of them. */count?:number;items?:{path:string;detail?:string}[];/** A group's problems per reason. */reasons?:Record<string,number>;id:string;source:string;drive:string;message:Message;kind:ErrorKind;severity:Severity;sourceId?:string;/** The job a job error belongs to. */jobId?:string;/** The source whose unknown file formats await a rule (kind 'format'). */formatSourceId?:string;/** Old records of an earlier version on this drive: the row offers Acknowledge, and Clear does not apply. */oldDrive?:string;}
 /** Every shown error with when it first appeared (ISO); errors the user cleared are left out. */
 export interface ErrorLogState {entries:(LoggedError&{at:string})[];}
-
-/** "/Volumes/A006/photobackup" → "A006"; anything not on a mounted volume keeps its source name. */
-export function driveName(location:string,fallback:string):string{return /^\/Volumes\/([^/]+)/.exec(location)?.[1]??fallback;}
 
 // FNV-1a: short ids that main and renderer compute alike.
 function hash(value:string):string{let result=0x811c9dc5;for(let index=0;index<value.length;index++){result^=value.charCodeAt(index);result=Math.imul(result,0x01000193);}return (result>>>0).toString(36)+value.length.toString(36);}

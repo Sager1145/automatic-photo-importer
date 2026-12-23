@@ -9,7 +9,7 @@ import type { DeviceKind } from '../core/devices';
 import { within } from '../core/paths';
 import { MessageError } from '../messages';
 import { cameraSources } from './camera-bridge';
-import { probeDestination } from '../core/destination-probe';
+import { probeDestination } from './destination-probe';
 import { driveFormat, formatLabel, nativeAccess } from '../core/drive-formats';
 
 const exec = promisify(execFile);
@@ -253,8 +253,9 @@ async function listFolders(volume:MountedVolume):Promise<string[]> {
   // probes outside Node's shared filesystem pool so one volume cannot freeze
   // all drive discovery, settings writes and shutdown.
   if(process.platform==='darwin') {
-    const {stdout}=await exec('/bin/ls',['-1AF','--',volume.path],{...commandOptions,timeout:1500,killSignal:'SIGKILL',env:{...process.env,LC_ALL:'C',CLICOLOR:'',CLICOLOR_FORCE:''}});
-    return stdout.split('\n').filter(name=>name.endsWith('/')).map(name=>name.slice(0,-1));
+    const {stdout}=await exec('/bin/ls',['-1AF','--',volume.path],{...commandOptions,timeout:1500,killSignal:'SIGKILL',env:{...process.env,LC_ALL:'C',CLICOLOR:'0',CLICOLOR_FORCE:'0'}});
+    // An empty CLICOLOR_FORCE still forces colour on some ls builds; never let escape codes reach the name comparison.
+    return stdout.split('\n').map(name=>name.replace(/\u001b\[[0-9;]*m/g,'')).filter(name=>name.endsWith('/')).map(name=>name.slice(0,-1));
   }
   return (await readdir(volume.path,{withFileTypes:true})).filter(e=>e.isDirectory()).map(e=>e.name);
 }

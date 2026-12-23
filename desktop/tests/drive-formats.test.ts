@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { checkFileSizes, DRIVER_OPTIONS, driveFormat, driverLinks, driverOptions, FAT32_MAX_FILE_BYTES, filesTooLarge, nativeAccess } from '../core/drive-formats';
-import { probeDestination, type ProbeOps } from '../core/destination-probe';
+import { probeDestination, type ProbeOps } from '../platform/destination-probe';
 import { validateDestination } from '../platform/volumes';
 import { MessageError, formatMessage, message } from '../messages';
 import { I18nProvider, languages, translationCatalogs } from '../renderer/i18n';

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { execute, plan, configureOrganizationRecovery } from '../core/index';
-import { registerListedSource, sourceAware, LISTED_PARENT, type ListedFile } from '../core/source-fs';
+import { registerListedSource, sourceAware, LISTED_PARENT, type ListedFile } from '../platform/source-fs';
 import { posixRelative } from '../core/paths';
 import { listedBytes } from '../platform/metadata';
 import { cameraFiles, closeCameraBridge, listedFiles, prepareCamera } from '../platform/camera-bridge';

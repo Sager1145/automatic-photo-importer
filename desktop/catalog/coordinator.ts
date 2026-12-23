@@ -83,7 +83,14 @@ export class CatalogCoordinator {
  async status(id:string):Promise<CatalogStatus>{
   const state=this.states.get(id),cached=this.statusCache.get(id);let base:CatalogStatus;
   if(state?.state==='scanning'&&cached&&Date.now()-cached.at<STATUS_INTERVAL)base=cached.status;
-  else{base=await this.catalog.status(id);if(state?.state==='scanning')this.statusCache.set(id,{at:Date.now(),status:base});else this.statusCache.delete(id);}
+  else try{base=await this.catalog.status(id);if(state?.state==='scanning')this.statusCache.set(id,{at:Date.now(),status:base});else this.statusCache.delete(id);}
+  catch(error){
+   // The one place a failed catalog becomes a status: the last known counts when there are any, honestly
+   // marked error+dirty with the failure named — never a silent zeroed library from an RPC layer below.
+   const binding=this.bindings.get(id),message=error instanceof Error?error.message:String(error);
+   base=cached?.status??{libraryId:id,online:binding?.library.online??false,revision:0,dirty:true,state:'error',progress:{discovered:0,read:0,failed:0},total:0,checked:0,misplaced:0,unclassifiable:0,unchecked:0};
+   return {...base,...state,dirty:true,state:'error',error:message};
+  }
   return {...base,...state,...(this.dirty.has(id)?{dirty:true}:{})};
  }
  stop(id?:string):void{for(const [key,work] of this.refreshing)if(!id||key===id)work.control.abort();}
@@ -227,15 +234,19 @@ export class CatalogCoordinator {
      file.size=Number(before.size);
      const relative=slash(file.relative),stat=catalogStat(before),old=saved.get(relative);
      const cached=old?.metadataVersion===CATALOG_METADATA_VERSION&&old.values.metadataStatus==='ready'&&old.routingMetadata&&sameStat(old.stat,stat)?old.routingMetadata:undefined;
-     const record=this.record(binding,relative,stat,cached);if(old)record.fileId=old.fileId;records.push(record);prepared.push({file,record,cached,before});mtimes.set(file.path,new Date(Number(before.mtimeMs)));await flusher.push({...record});
+     const record=this.record(binding,relative,stat,cached);if(old)record.fileId=old.fileId;records.push(record);prepared.push({file,record,cached,before});mtimes.set(file.path,new Date(Number(before.mtimeMs)));
+     // A cached record is already in the catalog with this stat and metadata: writing it twice more (pending, then
+     // read) only to be rewritten with its placement at the end was two wasted crossings. Uncached files still land
+     // as pending now, so their names show before the first metadata read completes.
+     if(!cached)await flusher.push({...record});
     }catch(error){if(signal.aborted||flusher.failed)throw error;partial=true;progress.failed++;}}
     // Names become available as pending before their first metadata read completes.
     await flusher.flush();
-    const finish=async(file:typeof files[number],record:CatalogRecord,info:Metadata|undefined)=>{
+    const finish=async(file:typeof files[number],record:CatalogRecord,info:Metadata|undefined,persist=true)=>{
      if(info){raw.set(file.path,info);record.routingMetadata=info;record.values=catalogValues(info);if(record.values.metadataStatus==='error')unreadable.add(file.path);}
-     progress.read++;await flusher.push({...record});
+     progress.read++;if(persist)await flusher.push({...record});
     };
-    for(const {file,record,cached} of prepared)if(cached)await finish(file,record,cached);
+    for(const {file,record,cached} of prepared)if(cached)await finish(file,record,cached,false);
     // The read is kept only if the file is still the one listed, by the app's identity rule: exFAT reassigns an empty file's
     // temporary negative inode under load (measured on A006), so there the birth time decides, as everywhere else.
     // Concurrent reads let the metadata layer gather its multi-file requests; finish order does not matter.

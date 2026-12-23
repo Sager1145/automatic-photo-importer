@@ -5,7 +5,7 @@ import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { cameraSources, closeCameraBridge, prepareCamera } from '../platform/camera-bridge';
-import { sourceAware } from '../core/source-fs';
+import { sourceAware } from '../platform/source-fs';
 import { ownTemporaryFolder } from './fixtures/os';
 
 // The helper protocol (list, files, read by range) is tested on every system in camera-direct.test.ts.

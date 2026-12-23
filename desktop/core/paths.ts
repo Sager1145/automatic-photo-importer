@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { sourceAware } from './source-fs';
+import { sourceAware } from '../platform/source-fs';
 import { constants } from 'node:fs';
 import path from 'node:path';
 import { hasher } from './hasher';
@@ -9,6 +9,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ownEntry } from './own-entries';
+import { within as withinPath } from '../paths';
 // Listed sources (a USB camera) read through the same calls as a card; see source-fs.
 const fs=sourceAware(nodeFs);
 
@@ -69,8 +70,9 @@ async function removeEntry(entry:string,folder:boolean,ops:EntryOps):Promise<voi
 }
 export const unlinkEntry=(file:string,ops:EntryOps=realOps):Promise<void>=>removeEntry(file,false,ops);
 export const rmdirEntry=(folder:string,ops:EntryOps=realOps):Promise<void>=>removeEntry(folder,true,ops);
-/** Inclusive containment: the root itself or anything beneath it. */
-export function within(child:string,root:string):boolean {return path.relative(root,child)===''||beneath(child,root);}
+/** Inclusive containment: the root itself or anything beneath it. The one lexical implementation lives in
+ * desktop/paths.ts so the renderer shares it; this module keeps the export its callers already use. */
+export function within(child:string,root:string):boolean {return withinPath(child,root);}
 export async function directory(selected:string):Promise<string> {
   const canonical=await fs.realpath(path.resolve(selected));
   if(!(await fs.stat(canonical)).isDirectory()) throw new Error(`Directory unavailable: ${selected}`);
@@ -99,13 +101,19 @@ export async function rootUnchanged(root:string,expected:string):Promise<void> {
 export const DIRECTORY_SYNC_SUPPORTED=process.platform!=='win32';
 /** Strict directory durability: unsupported filesystems must not acknowledge a backup. On Windows the folder is
  * still opened and checked, but not flushed. */
-export async function syncDirectory(folder:string):Promise<void> {
+/** Filesystems that have no directory flush to give (Windows has none; some reject the open): a lenient
+ * caller (settings persistence) treats these as "nothing more to do" instead of a durability failure. */
+const LENIENT_SYNC_CODES=new Set(['EINVAL','ENOTSUP','EISDIR','EPERM','EACCES']);
+export async function syncDirectory(folder:string,options?:{lenient?:boolean}):Promise<void> {
   let handle:Awaited<ReturnType<typeof fs.open>>|undefined;
   try {
     handle=await fs.open(folder,constants.O_RDONLY|(constants.O_NOFOLLOW??0));
     if(!(await handle.stat()).isDirectory())throw new Error(`Unsafe directory: ${folder}`);
     if(DIRECTORY_SYNC_SUPPORTED)await handle.sync();
-  } catch(error){throw Object.assign(new Error(`Directory synchronization failed: ${folder}: ${error instanceof Error?error.message:String(error)}`,{cause:error}),{code:code(error)});}
+  } catch(error){
+    if(options?.lenient&&LENIENT_SYNC_CODES.has(code(error)??''))return;
+    throw Object.assign(new Error(`Directory synchronization failed: ${folder}: ${error instanceof Error?error.message:String(error)}`,{cause:error}),{code:code(error)});
+  }
   finally {await handle?.close();}
 }
 // A folder's entries change when a file is published into it, and its ancestors' only when a

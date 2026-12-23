@@ -8,6 +8,7 @@ import {logDeletion} from '../logger';
 import {isOldPointerName,isOldReceiptName,LEGACY_RECOVERY_FOLDER,OLD_JOURNAL_ID,RECOVERY_FOLDER} from './legacy-names';
 import {beneath,maybeLstat,syncDirectory,unlinkEntry} from './paths';
 import {MessageError} from '../messages';
+import {driveName} from '../paths';
 
 /** Records v5 left every earlier format behind. What an earlier version wrote on a drive is never read beyond
  * telling whether this Mac wrote it, never changed, never deleted and never organized: a notice names it, and
@@ -135,11 +136,6 @@ export async function acknowledgeOldRecords(root:string):Promise<number>{
   throw error;
  }
  return fresh.length;
-}
-/** The drive's name as the notice shows it. */
-export function driveName(root:string):string{
- const parts=path.resolve(root).split(path.sep);
- return parts[1]==='Volumes'&&parts[2]?parts[2]:path.basename(root)||root;
 }
 /** Organizing, Remove duplicates and anything that deletes records stop while any of these folders holds old
  * records the user has not acknowledged. */

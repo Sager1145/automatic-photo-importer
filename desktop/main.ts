@@ -26,7 +26,7 @@ import {unknownDecision} from './unknown-confirm';
 import {noMetadataFolderName} from './no-metadata';
 import {plan,findMisplaced,placedByEarlierJournals,type PlanProgress,type PlanRequest,type OrganizationProgress,getOrganizationRecovery,listedOnce,resumeOrganization,finalizeOrganization,undoOrganization,deleteOrganizationRecovery,measureOrganizationRecovery,configureOrganizationRecovery,RECOVERY_FOLDER,setMoveObserver} from './core';
 import {settingsLocked,acceptedPreferences} from './settings-lock';
-import {within,isAbort,unlinkEntry,isOwnRealpath,posixRelative,pathKey} from './core/paths';
+import {within,isAbort,unlinkEntry,isOwnRealpath,posixRelative,pathKey,syncDirectory} from './core/paths';
 import {siblingOtherFiles} from './core/other-files';
 import {rules} from './core/inventory';
 import {executeDestinations,type DestinationOutcome} from './core/destinations';
@@ -40,17 +40,16 @@ import {activityTargets,closeDiskCounters,nativeDriveSampler,startActivityLoop} 
 import {checkFileSizes,driverLinks} from './core/drive-formats';
 import {folderCapacity,getSources,mountedVolumes,volumeInfo,volumeOf,validateDestination,onCameraCard,type MountedVolume} from './platform/volumes';
 import {driveCameraRecord} from './source-cameras';
-import {chosenFolders,destinationRoots,libraryAnchor,libraryRoots,type ChosenFolder} from './platform/destination-roots';
+import {chosenFolders,destinationRoots,libraryAnchor,libraryRoots,type ChosenFolder} from './core/destination-roots';
 import {resolveFolderSources} from './folder-sources';
 import {DeviceSelection,deviceId,recordDeviceHistory} from './device-selection';
 import {moveToFront,nextRunnable,orderSources,queueOrder} from './queue-order';
 import {deviceHasRoom} from './core/devices';
-import {loadScanMemory,saveScanMemory,loadImported,rememberImported} from './platform/scan-memory';
-import {loadListingHint,rememberListing} from './platform/listing-memory';
-import {forgetPlacement,loadPlacement,placedMatches,placedOutcomes,placementId,placementScope,rememberEntries,replacePlacement} from './platform/placement-memory';
+import {loadScanMemory,saveScanMemory,loadImported,rememberImported,loadListingHint,rememberListing,forgetPlacement,loadPlacement,placedMatches,placedOutcomes,placementId,placementScope,rememberEntries,replacePlacement} from './core/memories';
 import {listingEstimate,scopeHint,type ListingHint} from './listing-estimate';
 import {metadata,closeMetadata,primeRouting,routingEntriesUnder,cachedRouting,carryRouting,embeddedPreview} from './platform/metadata';
-import {fitWithin,previewThumbnail,systemDecoders,type NativeDecoder} from './platform/thumbnails';
+import {previewThumbnail,systemDecoders} from './platform/thumbnails';
+import {electronNativeDecoder} from './platform/electron-thumbnails';
 import {removeDuplicates,afterRemoval,type RemovalResult} from './core/duplicate-removal';
 import {resolveGroups,summarize} from './duplicate-rules';
 import {findResidue,cleanResidue,removeUnboundReceipt,findRunResidue,runLeftoverGroups,type Residue,type ResidueItem} from './core/residue';
@@ -63,7 +62,7 @@ import {recordPlanDuplicates,scanDuplicates,overlappingLibraries,type PlanDuplic
 import {destinationIndex} from './core/destination-index';
 import {identity} from './core/paths';
 import {prepareCamera,closeCameraBridge,lastLoadingCameras,lastUnansweredCameras,withNewestCameraPhoto,cameraOf} from './platform/camera-bridge';
-import {isListedPath,listedFile} from './core/source-fs';
+import {isListedPath,listedFile} from './platform/source-fs';
 import {startScan,scansSettled} from './scan-process';
 import {terminateHasher} from './core/hasher';
 import {defaultCpuThreads,defaultMemoryLimitMB,setResourceLimits,resourceLimits,governor,setChildMemory,setMainMemory,privateOrRss,childProcessMemory,limiter,cpuWorkers,hostNow,memoryRange,MB} from './resource-limits';
@@ -318,12 +317,6 @@ const applyLimits=()=>{setResourceLimits({maxCpuThreads:state.preferences.maxCpu
 let lastUsageMB=0,overLimit=false;
 const resourceUse=():ResourceUse=>{const host=hostNow(),limits=resourceLimits();return {threads:limits.maxCpuThreads,memoryMB:Math.round(lastUsageMB),limitMB:limits.memoryLimitMB,cores:host.cores,totalMemMB:Math.round(host.totalMemBytes/MB),memoryMaxMB:memoryRange(host).max,defaultThreads:defaultCpuThreads(host),defaultMemoryMB:defaultMemoryLimitMB(host),...(overLimit?{warning:true}:{})};};
 const thumbnailSlots=limiter(()=>cpuWorkers(4));
-/** Pictures for previews on Windows and Linux (macOS uses its own sips and Quick Look). Empty results mean "cannot". */
-const jpegOf=(image:Electron.NativeImage,size:number)=>{if(image.isEmpty())return undefined;const {width,height}=image.getSize(),fit=fitWithin(width,height,size);return (fit?image.resize({...fit,quality:'good'}):image).toJPEG(75);};
-const nativeDecoder:NativeDecoder={
- shell:async(file,size)=>jpegOf(await nativeImage.createThumbnailFromPath(file,{width:size,height:size}),size),
- image:async(file,size)=>jpegOf(nativeImage.createFromPath(file),size),
-};
 const stateChannel=createStateChannel(update=>{if(window&&!window.isDestroyed())window.webContents.send('importer:updated',update);});
 // Each job carries when it started running and when its current phase began, so elapsed time
 // can be shown; both are stamped as the state is published.
@@ -363,8 +356,7 @@ const emit=()=>{lastEmit=Date.now();yieldListing();activityLoop?.wake();state.re
 // Progress republishes at most 4 times a second while a job copies or verifies (the renderer is busy then), 10 otherwise. Phase changes and the final emit call emit() directly and are never dropped.
 const progressEmit=throttled(()=>emit(),()=>state.jobs.some(job=>job.phase==='copying'||job.phase==='verifying')?250:100);
 let saving:Promise<void>=Promise.resolve();
-async function syncDirectory(folder:string){let handle:import('node:fs/promises').FileHandle|undefined;try{handle=await fs.open(folder,'r');await handle.sync();}catch(error){if(!['EINVAL','ENOTSUP','EISDIR','EPERM','EACCES'].includes((error as NodeJS.ErrnoException).code??''))throw error;}finally{await handle?.close();}}
-function save():Promise<void>{const data=JSON.stringify({preferences:state.preferences,history:state.history,organizationLocations,organizationFolders:state.organizationFolders,browseFolders},null,2);const write=saving.then(async()=>{await fs.mkdir(app.getPath('userData'),{recursive:true});const temp=store()+'.'+randomUUID()+'.new';const file=await fs.open(temp,'wx',0o600);try{await file.writeFile(data);await file.sync();}finally{await file.close();}await fs.rename(temp,store());await syncDirectory(app.getPath('userData'));});saving=write.catch(()=>{});return write;}
+function save():Promise<void>{const data=JSON.stringify({preferences:state.preferences,history:state.history,organizationLocations,organizationFolders:state.organizationFolders,browseFolders},null,2);const write=saving.then(async()=>{await fs.mkdir(app.getPath('userData'),{recursive:true});const temp=store()+'.'+randomUUID()+'.new';const file=await fs.open(temp,'wx',0o600);try{await file.writeFile(data);await file.sync();}finally{await file.close();}await fs.rename(temp,store());await syncDirectory(app.getPath('userData'),{lenient:true});});saving=write.catch(()=>{});return write;}
 /** Writes one operation report as a new file (never replacing one) and syncs it: userData/operation-reports/<job>/<name>. */
 async function writeReport(jobId:string,name:string,value:unknown){
  const directory=path.join(app.getPath('userData'),'operation-reports',jobId);await fs.mkdir(directory,{recursive:true});
@@ -372,7 +364,7 @@ async function writeReport(jobId:string,name:string,value:unknown){
 }
 async function initializeRecoveryKey(){
  const directory=app.getPath('userData');await fs.mkdir(directory,{recursive:true});const keyPath=path.join(directory,'organization-recovery.key');
- try{await fs.lstat(keyPath);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;const temporary=keyPath+'.'+randomUUID()+'.new';const file=await fs.open(temporary,'wx',0o600);try{await file.writeFile(randomBytes(32));await file.sync();}finally{await file.close();}try{await fs.link(temporary,keyPath);await syncDirectory(directory);}catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;}finally{await unlinkEntry(temporary);}}
+ try{await fs.lstat(keyPath);}catch(error){if((error as NodeJS.ErrnoException).code!=='ENOENT')throw error;const temporary=keyPath+'.'+randomUUID()+'.new';const file=await fs.open(temporary,'wx',0o600);try{await file.writeFile(randomBytes(32));await file.sync();}finally{await file.close();}try{await fs.link(temporary,keyPath);await syncDirectory(directory,{lenient:true});}catch(error){if((error as NodeJS.ErrnoException).code!=='EEXIST')throw error;}finally{await unlinkEntry(temporary);}}
  const info=await fs.lstat(keyPath);if(!info.isFile()||info.isSymbolicLink())throw new Error('The organization recovery key is unavailable.');const key=await fs.readFile(keyPath);if(key.length!==32)throw new Error('The organization recovery key is invalid.');configureOrganizationRecovery(key);
 }
 /** History saved before entries carried their outcome: classified once from the English text, as the history page used to. */
@@ -997,7 +989,7 @@ async function prepare(owner:string,source:Source,backup:boolean,request:RunRequ
    const {kept,bytes,videoBytes}=fillFirst(first,availableFor(owner,infos,volumes)[0]!,apart[0]?availableFor(owner,videoInfos!,volumes)[0]!:undefined);reservations.set(owner,[{volume:reservationVolume(volumes,infos[0]!.path),bytes},...(apart[0]?[{volume:reservationVolume(volumes,videoInfos![0]!.path),bytes:videoBytes}]:[])]);return kept;
   }}:{})};
   const planning:PlanRequest=reorganize?{...filed,...listed,backup:false,reorganize:true,collectProblems:prefs.collectProblemFiles!==false}
-   :{...filed,...copy,backup:false,duplicates:true,...(backup?{everyFile:true}:{}),lookElsewhere:async paths=>qa||(await Promise.all(paths.map(async root=>{const index=Math.max(roots.indexOf(root),videoRoots?.indexOf(root)??-1);if(index<0)return true;const {id,scope}=placementOf(prefs,index,request.useFileDate);return await placementScope(app.getPath('userData'),id)!==scope;}))).some(changed=>changed)};
+   :{...filed,...copy,backup:false,duplicates:true,quickMatch:prefs.quickMatch!==false,...(backup?{everyFile:true}:{}),lookElsewhere:async paths=>qa||(await Promise.all(paths.map(async root=>{const index=Math.max(roots.indexOf(root),videoRoots?.indexOf(root)??-1);if(index<0)return true;const {id,scope}=placementOf(prefs,index,request.useFileDate);return await placementScope(app.getPath('userData'),id)!==scope;}))).some(changed=>changed)};
   const {inventory,listing:record,plans,failures,problems,duplicates,elsewhere,noMetadata}=await plan(sourcePath,roots,planning,p=>metadata(p,{details:false}),signal,onProgress);
   signal.throwIfAborted();
   // A FAT32 destination cannot hold a file over 4 GiB: the import is refused now, before anything is copied, not midway.
@@ -1747,9 +1739,9 @@ async function boot(){
   try{event.sender.startDrag({file:files[0]!,files,icon:image});}catch(error){log('normal','catalog','drag-failed',{error});}});
  ipcMain.handle('importer:summary',async(event,file:string)=>{trusted(event);if(qaHooks?.inspect)return qaHooks.inspect(file);inspecting++;try{return await metadata(await allowed(file),{details:false});}finally{inspecting--;void releaseIfIdle();}});
  ipcMain.handle('importer:exif',async(event,file:string)=>{trusted(event);if(qaHooks?.inspect)return qaHooks.inspect(file);inspecting++;try{return await metadata(await allowed(file));}finally{inspecting--;void releaseIfIdle();}});
- ipcMain.handle('importer:thumbnail',async(event,file:string,size?:unknown)=>{trusted(event);inspecting++;try{const allowedFile=await allowed(file);return await thumbnailSlots(()=>previewThumbnail(allowedFile,size,{cache:path.join(app.getPath('userData'),'thumbnails'),decoders:systemDecoders(embeddedPreview,nativeDecoder)}));}finally{inspecting--;void releaseIfIdle();}});
+ ipcMain.handle('importer:thumbnail',async(event,file:string,size?:unknown)=>{trusted(event);inspecting++;try{const allowedFile=await allowed(file);return await thumbnailSlots(()=>previewThumbnail(allowedFile,size,{cache:path.join(app.getPath('userData'),'thumbnails'),decoders:systemDecoders(embeddedPreview,electronNativeDecoder)}));}finally{inspecting--;void releaseIfIdle();}});
  ipcMain.handle('importer:errorPaths',(event,jobId:unknown,code:unknown)=>{trusted(event);const job=typeof jobId==='string'?state.jobs.find(item=>item.id===jobId):undefined;return job&&typeof code==='string'?issuePaths(job,code):[];});
- ipcMain.handle('importer:duplicates',event=>{trusted(event);return duplicateGroups;});
+ ipcMain.handle('importer:duplicateGroups',event=>{trusted(event);return duplicateGroups;});
  ipcMain.handle('importer:conflicts',(event,jobId:unknown)=>{trusted(event);return typeof jobId==='string'?conflictBooks.get(jobId)?.list()??[]:[];});
  await window.loadFile(renderer);await refresh();timer=setInterval(()=>void refresh(),5000);
  // A new sample rides along with the next publish; it forces one only when nothing else published for a second.

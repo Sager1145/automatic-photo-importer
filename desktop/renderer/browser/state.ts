@@ -65,4 +65,4 @@ export function keyboardIntent(key:string,editing:boolean,index:number,length:nu
 /** The rows a Shift range checks: from the keyboard cursor `from` through `to`, nearest the cursor first (so a range the
  * column's limit cuts keeps the rows next to the cursor). */
 export function rangeFrom<T>(rows:readonly T[],from:number,to:number):T[] {const span=rows.slice(Math.max(0,Math.min(from,to)),Math.max(from,to)+1);return from>to?span.reverse():span;}
-export function virtualWindow(length:number,scrollTop:number,height:number,rowHeight:number){const start=Math.max(0,Math.floor(scrollTop/rowHeight)-2),end=Math.min(length,Math.ceil((scrollTop+height)/rowHeight)+2);return {start,end,paddingTop:start*rowHeight,paddingBottom:Math.max(0,(length-end)*rowHeight)};}
+export {virtualWindow} from '../virtual-window';

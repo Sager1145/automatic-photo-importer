@@ -1,5 +1,5 @@
 import * as nodeFs from 'node:fs/promises';
-import { sourceAware } from './source-fs';
+import { sourceAware } from '../platform/source-fs';
 import {constants,type BigIntStats} from 'node:fs';
 import path from 'node:path';
 import {randomUUID} from 'node:crypto';

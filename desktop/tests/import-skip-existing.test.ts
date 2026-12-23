@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import {plan,execute,configureOrganizationRecovery,RECOVERY_FOLDER,type PlanProgress} from '../core';
-import {placedOutcomes} from '../platform/placement-memory';
+import {placedOutcomes} from '../core/memories';
 import {dropDestinationIndexes} from '../core/destination-index';
 import {recordPartial} from '../core/import-recovery';
 import type {Metadata,TransferPlan} from '../shared';
