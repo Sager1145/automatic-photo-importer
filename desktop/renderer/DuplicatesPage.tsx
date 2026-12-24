@@ -9,7 +9,7 @@ import { formatCaptureDateTime, formatExposure } from './metadata-display';
 import { useTranslation, type Translator } from './i18n';
 import { message } from '../messages';
 import { createDetailStore, type FileDetails, type Outcome } from './duplicate-details';
-import { Button, CardHeader, Icon, ConfirmSheet, ReleaseConfirm, nextConfirmStep, type DeleteRecoveryStep, type Dispatch } from './ui';
+import { Button, CardHeader, Icon, ConfirmSheet, ReleaseConfirm, Segmented, nextConfirmStep, type DeleteRecoveryStep, type Dispatch } from './ui';
 import { OperationProgress, OrganizationProgress } from './progress';
 import { basename } from './paths';
 import { cameraDisplayName } from '../camera-names';
@@ -267,7 +267,7 @@ export function DuplicatesPage({ state, act }: { state: AppState; act: Dispatch 
         <CardHeader icon={CopyCheck} id="duplicates-groups-heading" title={t("Groups")}>
           <Button disabled={locked || summary.undecided === 0} data-testid="duplicates-keep-suggested" onClick={keepSuggested}>{t("Keep the suggested file in every group")}</Button>
         </CardHeader>
-        {groups.length > 0 && <div className="segmented" role="group" aria-label={t("Show groups")}>{([['all', t("All ({count})", { count: formatNumber(counts.all) })], ['manual', t("You decide ({count})", { count: formatNumber(counts.manual) })], ['auto', t("Automatic ({count})", { count: formatNumber(counts.auto) })]] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={filter === id} data-testid={`duplicates-filter-${id}`} onClick={() => setFilter(id)}>{label}</button>)}</div>}
+        {groups.length > 0 && <Segmented label={t("Show groups")} choices={[{ value: 'all', label: t("All ({count})", { count: formatNumber(counts.all) }), testId: 'duplicates-filter-all' }, { value: 'manual', label: t("You decide ({count})", { count: formatNumber(counts.manual) }), testId: 'duplicates-filter-manual' }, { value: 'auto', label: t("Automatic ({count})", { count: formatNumber(counts.auto) }), testId: 'duplicates-filter-auto' }]} value={filter} onChange={(next: Filter) => setFilter(next)} />}
         {groups.length === 0 ? <p className="inline-note" data-testid="duplicates-none"><Icon icon={CheckCircle2} size={14} />{t("No duplicates found.")}</p> : <>
           <Pagination page={current} pages={pages} onPage={setPageIndex} />
           <div className="duplicate-list" data-testid="duplicate-list">{visible.map(entry => <GroupView key={entry.item.group.id} item={entry.item} number={entry.number} details={details} onRetry={retry} onDecide={decide} disabled={locked} rules={rules} />)}</div>

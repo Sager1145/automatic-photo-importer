@@ -78,5 +78,5 @@ test('the notice offers three choices for this review, marks the active one and 
   assert.match(render({...review(summary(),'import'),noMetadataHandling:'folder'}),/aria-pressed="true">Copy to Unknown files/);
   for(const handling of ['folder','keep','fileDate'] as const)assert.deepEqual(noMetadataChoiceAction(handling),{type:'reviewNoMetadata',handling});
   const source=readFileSync(new URL('../renderer/RootApp.tsx',import.meta.url),'utf8');
-  assert.match(source,/noMetadataChoiceAction\(choice\.handling\)/);assert.doesNotMatch(source,/type: 'reviewFileDate'/);
+  assert.match(source,/noMetadataChoiceAction\(handling\)/);assert.doesNotMatch(source,/type: 'reviewFileDate'/);
 });

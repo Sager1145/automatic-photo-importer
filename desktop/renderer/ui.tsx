@@ -1,6 +1,6 @@
 import { flushSync } from 'react-dom';
 import { useCallback, useEffect, useId, useRef, type ReactNode, type RefObject } from 'react';
-import { Trash2, type LucideIcon } from 'lucide-react';
+import { ChevronDown, Trash2, type LucideIcon } from 'lucide-react';
 import type { Action } from '../shared';
 import { useTranslation } from './i18n';
 
@@ -11,6 +11,15 @@ export function Icon({ icon: IconComponent, size = 18, className = '' }: { icon:
 }
 export function Button({ children, icon, kind = 'secondary', className = '', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { icon?: LucideIcon; kind?: 'primary' | 'secondary' | 'quiet' | 'danger' }) {
   return <button type="button" className={`button button-${kind} ${children === undefined || children === null || children === false ? 'button-icon-only' : ''} ${className}`} {...props}>{icon && <Icon icon={icon} />}{children}</button>;
+}
+/** A dropdown in the app's look: the system's own list with the shared chevron. */
+export function Select({ chevron = 14, ...props }: React.SelectHTMLAttributes<HTMLSelectElement> & { chevron?: number }) {
+  return <div className="select-wrap"><select {...props} /><Icon icon={ChevronDown} size={chevron} /></div>;
+}
+export interface Choice<T> { value: T; label: string; icon?: LucideIcon; testId?: string }
+/** One choice out of a few, as joined buttons. `label` names the group for assistive technology. */
+export function Segmented<T extends string | boolean>({ label, choices, value, onChange, disabled, className = '' }: { label: string; choices: readonly Choice<T>[]; value: T; onChange: (value: T) => void; disabled?: boolean; className?: string }) {
+  return <div className={`segmented ${className}`.trim()} role="group" aria-label={label}>{choices.map(choice => <button key={String(choice.value)} type="button" disabled={disabled} aria-pressed={value === choice.value} data-testid={choice.testId} onClick={() => onChange(choice.value)}>{choice.icon ? <><Icon icon={choice.icon} size={16} /><span>{choice.label}</span></> : choice.label}</button>)}</div>;
 }
 export function CardHeader({ icon, title, id, detail, children }: { icon: LucideIcon; title: string; id?: string; detail?: ReactNode; children?: ReactNode }) {
   return <div className="card-header"><span className="card-icon"><Icon icon={icon} size={17} /></span><div className="card-title"><h3 id={id}>{title}</h3>{detail && <p>{detail}</p>}</div>{children && <div className="card-actions">{children}</div>}</div>;
