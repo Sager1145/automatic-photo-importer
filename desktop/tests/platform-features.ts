@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { link, lstat, mkdtemp, mkdir, open, readdir, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep, posix, win32 } from 'node:path';
-import { classifyMounted, classifyVolume, onCameraCard, validateDestination, type MountedVolume } from '../platform/volumes';
+import { classifyMounted, classifyVolume, mountedMedium, onCameraCard, validateDestination, type MountedVolume } from '../platform/volumes';
 import { CameraDeleteRefused, useCameraCheck } from '../core/camera-guard';
 import { deleteOriginals } from '../core/originals';
 import { importOperation } from '../run-policy';
@@ -81,6 +81,8 @@ export interface PlatformProfile {
   exfatDirect: boolean;
   /** A drive's root as this system reports it (the base of its records), and the identity a store keeps for it. */
   recordsDrive: { dev: bigint; ino: bigint; identity: string };
+  /** The card of `volumes()` and the next one put into the same reader, as this system reports them: their volume ids and device numbers. */
+  swappedCard: { ids: [first: string, next: string]; devices: [first: bigint, next: bigint] };
   /** This system's drive tool output for drives in each format people bring, and what this system can do with each one. */
   formats: { volumes(): MountedVolume[]; expect: { format: DriveFormat; access: Access; readOnly?: boolean }[] };
   /** A library on an external drive as this system names it and its other-files folder beside it; a library that is a drive's
@@ -151,6 +153,16 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
     assert.deepEqual(other.map(volume => volume.media), ['cfexpress-b', 'microsd', 'usb-drive', 'optical', 'floppy']);
     // A disc and a floppy are removable sources like a card.
     for (const volume of other.slice(3)) assert.equal(classifyVolume(volume, []).source, true, volume.path);
+  },
+  'a swapped card: the next card in the same reader is told from the one an import was started for': async profile => {
+    const [card] = profile.volumes(), { ids, devices } = profile.swappedCard;
+    const medium = (index: number, at = card!.path) => mountedMedium(at, [{ ...card!, path: at, volumeId: ids[index] }], { platform: profile.platform, device: async () => devices[index]! });
+    assert.equal(card!.volumeId, ids[0]);
+    assert.ok(await medium(0), 'a card has a name');
+    assert.notEqual(await medium(1), await medium(0), 'another card at the same place');
+    assert.equal(await medium(0), await medium(0), 'the same card, taken out and put back');
+    const elsewhere = profile.platform === 'win32' ? 'Z:\\' : '/media/other';
+    assert.equal(await medium(0, elsewhere), await medium(0), 'the same card in another reader');
   },
   'drive detection: a camera card is a source, an external SSD is a destination': profile => {
     const [card, ssd] = profile.volumes();

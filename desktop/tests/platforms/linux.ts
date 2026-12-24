@@ -37,6 +37,8 @@ export const linux: PlatformProfile = {
   folderKeyProvesNames: true,
   // An exFAT root under /media as Linux reports it (illustrative: no Linux reading of A006 yet); the device number changes per mount.
   recordsDrive: { dev: 2065n, ino: 1n, identity: '1' },
+  // A volume UUID each; the device number is the reader's partition (mmcblk0p1), the same for both.
+  swappedCard: { ids: ['CARD-UUID', 'NEXT-CARD-UUID'], devices: [45825n, 45825n] },
   otherFiles: { library: '/media/sager/A006/photobackup', beside: '/media/sager/A006/photobackup-otherfiles', top: '/media/sager/A006', inside: '/media/sager/A006/A006-otherfiles' },
   namesIgnoreCase: false,
   // File managers take POSIX paths with forward slashes.

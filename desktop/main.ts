@@ -38,7 +38,7 @@ import {allocateDestinations,allocateVideoFolders,fillFirst,destinationEntries,o
 import {closeFileTimestamps} from './platform/file-timestamps';
 import {activityTargets,closeDiskCounters,nativeDriveSampler,startActivityLoop} from './platform/drive-activity';
 import {checkFileSizes,driverLinks} from './core/drive-formats';
-import {folderCapacity,getSources,mountedVolumes,volumeInfo,volumeOf,validateDestination,onCameraCard,type MountedVolume} from './platform/volumes';
+import {folderCapacity,getSources,mountedVolumes,volumeInfo,volumeOf,validateDestination,onCameraCard,mountedMedium,requireMedium,sameMedium,type MountedVolume} from './platform/volumes';
 import {driveCameraRecord} from './source-cameras';
 import {chosenFolders,destinationRoots,libraryAnchor,libraryRoots,type ChosenFolder} from './core/destination-roots';
 import {resolveFolderSources} from './folder-sources';
@@ -414,6 +414,8 @@ async function refresh(){
   for(const base of registeredDestinations())void joinStore(base).then(joined=>{if(joined)log('normal','records','store-joined',{base});},error=>log('normal','records','store-join-failed',{base,error:toMessage(error)}));
   // getSources leaves out the destinations, so every detected drive is a source.
   const detected=found;
+  // Which card or drive each path holds now: a job started from here runs only on that one.
+  await Promise.all([...detected,...Array.from(folders.values(),v=>v.source)].filter(source=>source.transport!=='camera').map(async source=>{source.medium=await mountedMedium(source.path,volumes);}));
   // A chosen folder the system now detects as a volume at the same path becomes that volume, still chosen.
   for(const source of detected){const selected=Array.from(folders.entries()).find(([,value])=>value.source.path===source.path);if(selected&&selected[0]!==source.id){folders.delete(selected[0]);folders.set(source.id,{source,backup:selected[1].backup});selection.replace(selected[0],source.id);}}
   state.sources=selection.apply([...detected,...Array.from(folders.values(),v=>v.source).filter(source=>source.transport==='folder'&&!detected.some(s=>s.path===source.path))],state.preferences.rememberedDevices??={},state.preferences.ignoredDevices??={},state.preferences.deviceHistory??={});publishDevices();loadRememberedScans();applyCameraShutter();readCameraShutter();
@@ -908,7 +910,8 @@ function assertOrganizationIdle(){refuse('organize');}
 function rerun(failed:Job,change:Partial<RunRequest>,settled:()=>void,queued?:(job:Job)=>void){
  if(failed.organization){const request=organizationRuns.get(failed.id);if(!request)throw new MessageError('error.recoveryListStale');queueOrganization(failed.source.path,failed.source.name,{...request,...change});settled();return;}
  if(state.jobs.some(job=>job.source.id===failed.source.id&&isLive(job)))throw new MessageError('error.busy');
- enqueue(failed.source,failed.backup);const next=state.jobs.find(job=>job.source.id===failed.source.id&&job.phase==='queued');if(next){next.useFileDate=failed.useFileDate;next.noMetadataHandling=failed.noMetadataHandling;next.unknownConfirmed=failed.unknownConfirmed;queued?.(next);settled();}pump();
+ // The source as it is connected now (it may be at another path), unless another card is in its place: that job then stops at its turn.
+ enqueue(state.sources.find(source=>source.id===failed.source.id&&sameMedium(failed.source.medium,source.medium))??failed.source,failed.backup);const next=state.jobs.find(job=>job.source.id===failed.source.id&&job.phase==='queued');if(next){next.useFileDate=failed.useFileDate;next.noMetadataHandling=failed.noMetadataHandling;next.unknownConfirmed=failed.unknownConfirmed;queued?.(next);settled();}pump();
 }
 function queueOrganization(root:string,name:string,request:RunRequest){
  assertOrganizationIdle();
@@ -959,6 +962,7 @@ function availableFor(owner:string,infos:DestinationStatus[],volumes:MountedVolu
 async function prepare(owner:string,source:Source,backup:boolean,request:RunRequest,signal:AbortSignal,onCamera:(done:number,total:number)=>void,onProgress:PlanProgress,onPlanning?:()=>void):Promise<Prepared>{
  const {prefs,reorganize,sourceFolders}=request;
  const {roots,videoRoots,infos,videoInfos,volumes}=await destinationRoots(prefs,state.sources,reorganize?undefined:source);
+ if(!reorganize)await requireMedium(source);
  // A video folder on another volume than its photo folder has its own free space, checked and reserved apart.
  const apart=infos.map((info,index)=>!!videoInfos?.[index]&&reservationVolume(volumes,videoInfos[index]!.path)!==reservationVolume(volumes,info.path));
  const eta={source:etaDrive(volumes,source.path,source.transport),destinations:infos.map(info=>etaDrive(volumes,info.path,'storage'))};
@@ -1081,6 +1085,8 @@ async function run(job:Job,control:AbortController,input:Prepared|RunRequest){
    if(decision==='defer'){const held=prepared;prepared=undefined;await deferForConfirmation(job,held,request);return;}
   }
   const {review:{plans,kind,sourceFolders},prefs,failures}=prepared,reorganize=kind==='reorganize';
+  // Asked again after planning, which can take long: only the card the job was started for is copied and marked as imported.
+  if(!reorganize)await requireMedium(job.source);
   if(!reorganize){copies??=new PausedCopies();ledger??=new JobLedger();}
   // Same-name conflicts: an import's (a folder backup mirrors a folder as it is, so the files it finds there are no conflicts).
   // Choices being applied for an earlier run of this job stop first: this run reads the same files.
@@ -1616,7 +1622,7 @@ async function action(input:Action):Promise<void>{
    const root=catalogCoordinator?.binding(String(input.libraryId))?.root;if(!root||!catalogCoordinator?.binding(String(input.libraryId))?.library.browseOnly)break;
    browseFolders=browseFolders.filter(folder=>folder!==root);await save();await configureCatalog();emit();break;
   }
-  case 'chooseSource':{const result=await dialog.showOpenDialog(window!,{title:input.backup?'Choose drives or folders to back up':'Choose media sources',properties:['openDirectory','multiSelections']});if(result.canceled||!result.filePaths.length)break;for(const chosen of result.filePaths)assertNotEjecting({path:chosen});const {sources,rejected}=await resolveFolderSources(result.filePaths,{sources:state.sources,registered:folders,backupRoots:chosenFolders(state.preferences).map(folder=>folder.path),backup:input.backup});const now=new Date().toISOString();for(const source of sources){approved.add(source.path);folders.set(source.id,{source,backup:input.backup});selection.select(source,true,state.preferences.rememberedDevices??={},now,state.preferences.ignoredDevices??={});state.sources=[...state.sources.filter(s=>s.id!==source.id&&s.path!==source.path),source];}if(sources.length){state.sources=selection.apply(state.sources,state.preferences.rememberedDevices??={},state.preferences.ignoredDevices??={},state.preferences.deviceHistory??={});publishDevices();await save();}const [first]=rejected;if(first)throw new MessageError(first.key,first.params);break;}
+  case 'chooseSource':{const result=await dialog.showOpenDialog(window!,{title:input.backup?'Choose drives or folders to back up':'Choose media sources',properties:['openDirectory','multiSelections']});if(result.canceled||!result.filePaths.length)break;for(const chosen of result.filePaths)assertNotEjecting({path:chosen});const {sources,rejected}=await resolveFolderSources(result.filePaths,{sources:state.sources,registered:folders,backupRoots:chosenFolders(state.preferences).map(folder=>folder.path),backup:input.backup});for(const source of sources)if(source.transport!=='camera')source.medium=await mountedMedium(source.path).catch(()=>undefined);const now=new Date().toISOString();for(const source of sources){approved.add(source.path);folders.set(source.id,{source,backup:input.backup});selection.select(source,true,state.preferences.rememberedDevices??={},now,state.preferences.ignoredDevices??={});state.sources=[...state.sources.filter(s=>s.id!==source.id&&s.path!==source.path),source];}if(sources.length){state.sources=selection.apply(state.sources,state.preferences.rememberedDevices??={},state.preferences.ignoredDevices??={},state.preferences.deviceHistory??={});publishDevices();await save();}const [first]=rejected;if(first)throw new MessageError(first.key,first.params);break;}
   case 'start':{
    if(state.review){await applyReview();break;}
    if(input.sourceId)selection.dismissReconnected(input.sourceId);else for(const source of state.sources)if(source.selected)selection.dismissReconnected(source.id);publishDevices();

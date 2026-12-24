@@ -39,6 +39,8 @@ export const darwin: PlatformProfile = {
   folderKeyProvesNames: true,
   // The A006 SSD's root as macOS reports it (its store.json from 0.3.0 recorded 16777241:18); the device number changes per mount.
   recordsDrive: { dev: 16777241n, ino: 18n, identity: '18' },
+  // A volume UUID each; the device number comes from the reader's slot in the system's disk list, and can be the same for both.
+  swappedCard: { ids: ['CARD-UUID', 'NEXT-CARD-UUID'], devices: [16777234n, 16777234n] },
   otherFiles: { library: '/Volumes/A006/photobackup', beside: '/Volumes/A006/photobackup-otherfiles', top: '/Volumes/A006', inside: '/Volumes/A006/A006-otherfiles' },
   namesIgnoreCase: true,
   // Finder and Lightroom take POSIX paths: /Volumes/… with forward slashes.
