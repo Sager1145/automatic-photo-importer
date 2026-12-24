@@ -1,5 +1,5 @@
 import type {ResidueStatus} from '../shared';
-import {ConfirmSheet,type Dispatch} from './ui';
+import { ConfirmSheet, DetailRow, type Dispatch } from './ui';
 import {OperationProgress} from './progress';
 import {useTranslation} from './i18n';
 
@@ -23,11 +23,11 @@ export function CleanupPreview({residue}:{residue?:ResidueStatus}){
  return <div data-testid="cleanup-preview">
   <p>{t("Estimated removable files: {count} ({size}).",{count:formatNumber(preview.removable.files),size:formatBytes(preview.removable.bytes)})}</p>
   <dl className="organization-paths">
-   <div><dt>{t("Other leftover files and folders")}</dt><dd>{formatNumber(preview.other.files)} · {formatBytes(preview.other.bytes)}</dd></div>
-   <div><dt>{t("Resumable staging copies")}</dt><dd>{formatNumber(preview.resumable.files)} · {formatBytes(preview.resumable.bytes)}</dd></div>
-   <div><dt>{t("Kept staging copies")}</dt><dd>{formatNumber(preview.kept.files)} · {formatBytes(preview.kept.bytes)}</dd></div>
-   <div><dt>{t("Old copy receipts")}</dt><dd>{t("{count} receipts cleared; named files kept",{count:formatNumber(preview.receipts)})}</dd></div>
-   <div><dt>{t("Recoverable complete copies")}</dt><dd>{t("{count} retained ({size})",{count:formatNumber(preview.recoverable.files),size:formatBytes(preview.recoverable.bytes)})}</dd></div>
+   <DetailRow label={t("Other leftover files and folders")}>{formatNumber(preview.other.files)} · {formatBytes(preview.other.bytes)}</DetailRow>
+   <DetailRow label={t("Resumable staging copies")}>{formatNumber(preview.resumable.files)} · {formatBytes(preview.resumable.bytes)}</DetailRow>
+   <DetailRow label={t("Kept staging copies")}>{formatNumber(preview.kept.files)} · {formatBytes(preview.kept.bytes)}</DetailRow>
+   <DetailRow label={t("Old copy receipts")}>{t("{count} receipts cleared; named files kept",{count:formatNumber(preview.receipts)})}</DetailRow>
+   <DetailRow label={t("Recoverable complete copies")}>{t("{count} retained ({size})",{count:formatNumber(preview.recoverable.files),size:formatBytes(preview.recoverable.bytes)})}</DetailRow>
   </dl>
   {preview.recoverable.folder&&<p className="recovery-root">{preview.recoverable.folder}</p>}
   <p>{t("Manual cleanup also deletes resumable and kept staging copies. Re-importing will need to copy them again.")}</p>

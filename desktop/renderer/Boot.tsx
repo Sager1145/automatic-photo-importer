@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { BrandLogo } from './BrandLogo';
 import { bootTiming, createBootController, type BootController, type BootPhase } from './boot-controller';
+import { reducedMotion } from './ui';
 
 // Cold start only: once the splash has played (or been skipped) this renderer never shows it again.
 let played = false;
@@ -10,13 +11,12 @@ const readyListeners = new Set<() => void>();
 export function markAppReady() { appReady = true; for (const listener of readyListeners) listener(); }
 export function resetBootForTests() { played = false; appReady = false; readyListeners.clear(); }
 
-const prefersReducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // html[data-boot]: running (intro/hold), reveal (the app fades up beneath the gliding logo), done. QA waits for done.
 const rootState = (phase: BootPhase) => phase === 'done' ? 'done' : phase === 'fly' || phase === 'fade' ? 'reveal' : 'running';
 
 /** Splash above the app while it loads. Shorter than 1.2 s, skippable, and gone once the app is ready or after 2.5 s at most. */
 export function Boot() {
-  const [reduced] = useState(prefersReducedMotion);
+  const [reduced] = useState(reducedMotion);
   const [phase, setPhase] = useState<BootPhase>(() => played ? 'done' : reduced ? 'hold' : 'intro');
   const logo = useRef<HTMLDivElement>(null);
   const controller = useRef<BootController | undefined>(undefined);

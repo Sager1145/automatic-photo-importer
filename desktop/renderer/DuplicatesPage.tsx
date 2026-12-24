@@ -9,7 +9,7 @@ import { formatCaptureDateTime, formatExposure } from './metadata-display';
 import { useTranslation, type Translator } from './i18n';
 import { message } from '../messages';
 import { createDetailStore, type FileDetails, type Outcome } from './duplicate-details';
-import { Button, CardHeader, Icon, ConfirmSheet, ReleaseConfirm, Segmented, nextConfirmStep, type DeleteRecoveryStep, type Dispatch } from './ui';
+import { Button, CardHeader, ConfirmSheet, DetailRow, Icon, Note, ReleaseConfirm, Segmented, useTwoStepDelete, type Dispatch } from './ui';
 import { OperationProgress, OrganizationProgress } from './progress';
 import { basename } from './paths';
 import { cameraDisplayName } from '../camera-names';
@@ -81,7 +81,7 @@ function Preview({ file, outcome }: { file: DuplicateFile; outcome?: Outcome<Thu
   const thumbnail: Thumbnail | undefined = outcome && ('value' in outcome ? outcome.value : { via: 'none', problem: 'unreadable' });
   return <div className="duplicate-preview">
     {thumbnail?.src ? <img src={thumbnail.src} alt={t("Preview of {name}", { name: basename(file.path) })} loading="lazy" /> : <div className="duplicate-preview-empty" aria-label={thumbnail ? t("No preview available") : t("Loading preview…")}>{thumbnail ? <Icon icon={ImageOff} size={28} /> : <Icon icon={LoaderCircle} size={24} />}</div>}
-    {thumbnail?.problem === 'raw-unsupported' && <p className="inline-note duplicate-raw-note" role="note" data-testid="raw-unsupported"><Icon icon={Info} size={14} />{t("This Mac can't decode this RAW format yet, so the camera's embedded preview is shown. Updating macOS or converting the files with Adobe DNG Converter adds support.")}</p>}
+    {thumbnail?.problem === 'raw-unsupported' && <Note className="inline-note duplicate-raw-note" role="note" data-testid="raw-unsupported">{t("This Mac can't decode this RAW format yet, so the camera's embedded preview is shown. Updating macOS or converting the files with Adobe DNG Converter adds support.")}</Note>}
     {thumbnail?.problem === 'unreadable' && <p className="inline-note" role="note">{t("This file's preview could not be read.")}</p>}
   </div>;
 }
@@ -141,12 +141,12 @@ export function RemovedDuplicates({ jobs, act, busy }: { jobs: OrganizationRecov
   const [releasing, setReleasing] = useState<OrganizationRecovery>();
   return <section className="organization-recovery duplicates-removed" aria-labelledby="duplicates-removed-heading" data-testid="removed-duplicates">
     <CardHeader icon={RotateCcw} id="duplicates-removed-heading" title={t("Removed duplicates")} detail={t("Set aside with undo. The space is freed when you release them.")} />
-    {jobs.length === 0 ? <p className="inline-note"><Icon icon={Info} size={14} />{t("No removed duplicates in this library.")}</p> : <div className="recovery-jobs">{jobs.map(job => {
+    {jobs.length === 0 ? <Note>{t("No removed duplicates in this library.")}</Note> : <div className="recovery-jobs">{jobs.map(job => {
       const size = formatBytes(job.retainedBytes ?? 0), retained = job.retainedFiles ?? 0;
       return <article className="recovery-job" key={`${job.root}-${job.id}`} data-testid="removed-duplicates-job">
         <p className="recovery-root">{job.root}</p>
         <div className="recovery-job-heading"><span className={`source-status ${job.status === 'pending' ? 'queued' : 'complete'}`}><Icon icon={job.status === 'pending' ? Clock3 : CheckCircle2} size={15} />{job.status === 'undone' ? t("Undone") : job.status === 'pending' ? t("Needs recovery") : t("Removed")}</span><span className="recovery-count">{t("{count} files", { count: formatNumber(job.files) })}</span></div>
-        {retained > 0 && <p className="muted"><Icon icon={Info} size={14} />{t("{count} originals ({size}) kept for undo.", { count: formatNumber(retained), size })}</p>}
+        {retained > 0 && <Note className="muted">{t("{count} originals ({size}) kept for undo.", { count: formatNumber(retained), size })}</Note>}
         {job.error && <p className="field-error">{t(job.error)}</p>}
         <div className="rule-actions">
           {job.undoable && <Button icon={RotateCcw} disabled={busy} data-testid="duplicates-undo" onClick={() => act({ type: 'recovery', op: 'undo', root: job.root, id: job.id })}>{t("Undo")}</Button>}
@@ -192,7 +192,7 @@ export function DuplicatesPage({ state, act }: { state: AppState; act: Dispatch 
   const [decisions, setDecisions] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<Filter>('all');
   const [pageIndex, setPageIndex] = useState(0);
-  const [confirm, setConfirm] = useState<DeleteRecoveryStep>('closed');
+  const [confirm, choose] = useTwoStepDelete({ onDelete: () => act({ type: 'duplicatesRemove', level, decisions }) });
   const { template, editedFolder } = state.preferences, rules = useMemo(() => ({ template, editedFolder }), [template, editedFolder]);
   // The groups come over a separate call, only when the scan or a removal has changed them.
   useEffect(() => {
@@ -218,11 +218,6 @@ export function DuplicatesPage({ state, act }: { state: AppState; act: Dispatch 
   const keepSuggested = () => setDecisions(current => ({ ...current, ...Object.fromEntries(plan.resolved.filter(item => item.needsDecision).map(item => [item.group.id, item.suggested])) }));
   const running = dup.root ? state.jobs.find(job => job.organization && job.source.id === `duplicates:${dup.root}` && isLive(job)) : undefined;
   const { summary } = plan;
-  const choose = (choice: 'open' | 'confirm' | 'cancel') => {
-    const next = nextConfirmStep(confirm, choice);
-    setConfirm(next.step);
-    if (next.delete) act({ type: 'duplicatesRemove', level, decisions });
-  };
   const scanned = dup.scannedAt !== undefined;
   const counts = { all: plan.resolved.length, manual: plan.resolved.filter(item => !item.auto).length, auto: plan.resolved.filter(item => item.auto).length };
   return <div className="duplicates-page">
@@ -236,7 +231,7 @@ export function DuplicatesPage({ state, act }: { state: AppState; act: Dispatch 
           {dup.scopes.map(scope => <option key={scope.root} value={scope.root}>{scope.name}</option>)}
         </select>
       </label>
-      {dup.root && <dl className="organization-paths"><div><dt>{t("Looking through")}</dt><dd>{dup.root}</dd></div></dl>}
+      {dup.root && <dl className="organization-paths"><DetailRow label={t("Looking through")}>{dup.root}</DetailRow></dl>}
       <LevelSelector level={level} onChange={setLevel} disabled={locked} />
       <div className="rule-actions">
         <Button kind="primary" icon={ScanSearch} data-testid="duplicates-scan" disabled={!dup.root || busy} onClick={() => act({ type: 'duplicatesScan' })}>{scanned ? t("Scan again") : t("Scan for duplicates")}</Button>
@@ -252,7 +247,7 @@ export function DuplicatesPage({ state, act }: { state: AppState; act: Dispatch 
     {dup.root && dup.status === 'ready' && <>
       <section className="organization-action" aria-labelledby="duplicates-summary-heading" data-testid="duplicates-summary">
         <CardHeader icon={Trash2} id="duplicates-summary-heading" title={t("Before you remove")} detail={t("{groups} groups of duplicates found in {files} files.", { groups: formatNumber(groups.length), files: formatNumber(dup.files) })}>
-          <Button kind="primary" icon={Trash2} data-testid="duplicates-remove" disabled={busy || summary.files === 0} onClick={() => setConfirm('first')}>{t("Remove duplicates…")}</Button>
+          <Button kind="primary" icon={Trash2} data-testid="duplicates-remove" disabled={busy || summary.files === 0} onClick={() => choose('open')}>{t("Remove duplicates…")}</Button>
         </CardHeader>
         <dl className="dashboard-metrics duplicate-metrics">
           <div><dt>{t("Groups to clean up")}</dt><dd data-metric="groups">{formatNumber(summary.groups)}</dd></div>
@@ -261,21 +256,21 @@ export function DuplicatesPage({ state, act }: { state: AppState; act: Dispatch 
           <div><dt>{t("Waiting for your choice")}</dt><dd data-metric="undecided">{formatNumber(summary.undecided)}</dd></div>
         </dl>
         {summary.earlier ? <p className="field-error" data-testid="duplicates-earlier-summary">{t("{count} of these files were placed by an earlier organization; removing them ends that organization's Undo.", { count: formatNumber(summary.earlier) })}</p> : null}
-        <p className="inline-note"><Icon icon={Info} size={14} />{t("Removed files go to a recovery area first. Nothing is deleted until you release them.")}</p>
+        <Note>{t("Removed files go to a recovery area first. Nothing is deleted until you release them.")}</Note>
       </section>
       <section className="organization-action duplicate-groups" aria-labelledby="duplicates-groups-heading">
         <CardHeader icon={CopyCheck} id="duplicates-groups-heading" title={t("Groups")}>
           <Button disabled={locked || summary.undecided === 0} data-testid="duplicates-keep-suggested" onClick={keepSuggested}>{t("Keep the suggested file in every group")}</Button>
         </CardHeader>
         {groups.length > 0 && <Segmented label={t("Show groups")} choices={[{ value: 'all', label: t("All ({count})", { count: formatNumber(counts.all) }), testId: 'duplicates-filter-all' }, { value: 'manual', label: t("You decide ({count})", { count: formatNumber(counts.manual) }), testId: 'duplicates-filter-manual' }, { value: 'auto', label: t("Automatic ({count})", { count: formatNumber(counts.auto) }), testId: 'duplicates-filter-auto' }]} value={filter} onChange={(next: Filter) => setFilter(next)} />}
-        {groups.length === 0 ? <p className="inline-note" data-testid="duplicates-none"><Icon icon={CheckCircle2} size={14} />{t("No duplicates found.")}</p> : <>
+        {groups.length === 0 ? <Note icon={CheckCircle2} data-testid="duplicates-none">{t("No duplicates found.")}</Note> : <>
           <Pagination page={current} pages={pages} onPage={setPageIndex} />
           <div className="duplicate-list" data-testid="duplicate-list">{visible.map(entry => <GroupView key={entry.item.group.id} item={entry.item} number={entry.number} details={details} onRetry={retry} onDecide={decide} disabled={locked} rules={rules} />)}</div>
           <Pagination page={current} pages={pages} onPage={setPageIndex} />
         </>}
       </section>
     </>}
-    {dup.root && dup.status === 'idle' && !scanned && !running && <p className="inline-note" data-testid="duplicates-not-scanned"><Icon icon={Info} size={14} />{t("Scan to look for duplicates in this library.")}</p>}
+    {dup.root && dup.status === 'idle' && !scanned && !running && <Note data-testid="duplicates-not-scanned">{t("Scan to look for duplicates in this library.")}</Note>}
     {confirm !== 'closed' && <DuplicatesConfirm key={confirm} step={confirm} summary={summary} name={dup.name ?? ''} onCancel={() => choose('cancel')} onConfirm={() => choose('confirm')} />}
   </div>;
 }
