@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
@@ -8,8 +7,9 @@ import {ImportDesk,SettingsPage} from '../renderer/RootApp';
 import {defaultPreferences,normalizePreferences} from '../preferences';
 import {jobPreferences} from '../settings-lock';
 import type {AppState} from '../shared';
+import { appState } from './fixtures/ui';
 
-const state=(extra:Partial<AppState['preferences']>={}):AppState=>({preferences:{...defaultPreferences,destinations:['/Volumes/A/photobackup'],videoDestinations:['/Volumes/A/videobackup'],...extra},sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()} as AppState);
+const state=(extra:Partial<AppState['preferences']>={}):AppState=>appState({preferences:{...defaultPreferences,destinations:['/Volumes/A/photobackup'],videoDestinations:['/Volumes/A/videobackup'],...extra}});
 const html=(node:React.ReactElement)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:node}));
 const desk=(value:AppState)=>html(createElement(ImportDesk,{state:value,act:()=>{},inspect:()=>{},onOrganization:()=>{},onSettings:()=>{}}));
 const choose=(markup:string)=>markup.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*Add folder…/)![0];

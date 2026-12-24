@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement,isValidElement} from 'react';
@@ -8,13 +7,13 @@ import {createTranslator,I18nProvider,languages} from '../renderer/i18n';
 import type {Action,AppState,Language,Progress} from '../shared';
 import {gated} from './gated';
 import {slash} from './fixtures/os';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A006']});
 const online=[{path:'/Volumes/A006',available:true,volumeId:'a',total:2e12,free:1e12}];
 const progress:Progress={phase:'planning',step:'checking',completed:10,total:100,bytes:0,totalBytes:0,speed:0,file:'a.jpg'};
 const result={count:3,bytes:2e6,checkedAt:'2026-10-23T10:00:00Z'};
-const stateOf=(extra:Partial<AppState>={}):AppState=>gated({preferences,sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),destinationStatus:online,...extra});
+const stateOf=(extra:Partial<AppState>={}):AppState=>gated(appState({preferences,destinationStatus:online,...extra}));
 const html=(language:Language,child:ReactElement)=>renderToStaticMarkup(createElement(I18nProvider,{language,children:child}));
 /** Calls a component inside a render and returns the element tree it produced, so a click handler can be run. */
 function tree(language:Language,component:(props:any)=>ReactElement,props:object):ReactNode{

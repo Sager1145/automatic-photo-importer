@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ErrorLog,gatherErrors,severityOf,codeOf,createErrorLogCache,clearErrors} from '../error-log';
@@ -8,12 +7,12 @@ import {createStateChannel} from '../state-channel';
 import {message,text} from '../messages';
 import {createTranslator,languages} from '../renderer/i18n';
 import {MAX_GROUP_ITEMS,type AppState,type ExecutionIssue,type Job} from '../shared';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const preferences:AppState['preferences']=uiPreferences({textScale:1,destinations:['/Volumes/A006']});
 const card={id:'card',name:'Card',path:'/Volumes/Card',transport:'storage' as const};
 const newJob=(extra:Partial<Job>={}):Job=>({id:'j1',source:card,phase:'complete',errors:[],backup:false,...extra});
-const state=(jobs:Job[]):AppState=>({preferences,sources:[card],jobs,history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()});
+const state=(jobs:Job[]):AppState=>appState({preferences,sources:[card],jobs});
 const leftover=(index:number):ExecutionIssue=>({code:'staging-left',severity:'warning',path:`/Volumes/A006/photobackup/2024/.photo-importer-${index}.partial`,detail:'expected 1:2:3 found 1:2:4',destination:1});
 
 test('17,883 identical leftovers become one warning group; no per-file entries',()=>{

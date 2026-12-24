@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
@@ -8,7 +7,7 @@ import {EtaTracker,type EtaInput} from '../eta';
 import {I18nProvider} from '../renderer/i18n';
 import {ImportDashboard,ImportDesk} from '../renderer/RootApp';
 import type {AppState,Language,Progress} from '../shared';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 test('a listing that passes its estimate keeps moving and never reaches 100%',()=>{
  // The real count passed an estimate of about 20k files: 19,693 then 22,812 found.
@@ -65,7 +64,7 @@ test('the byte fallback never claims days left when the count runs past the esti
 
 const source={id:'card',name:'Untitled',path:'/Volumes/Untitled',transport:'storage' as const,selected:true,total:1e12,free:2e11};
 const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A006']});
-const state=(extra:Partial<AppState>={}):AppState=>({preferences,sources:[source],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
+const state=(extra:Partial<AppState>={}):AppState=>appState({preferences,sources:[source],...extra});
 const render=(node:Parameters<typeof renderToStaticMarkup>[0],language:Language='en')=>renderToStaticMarkup(createElement(I18nProvider,{language,children:node}));
 const desk=(value:AppState,language:Language='en')=>render(createElement(ImportDesk,{state:value,act:()=>{},inspect:()=>{},onOrganization:()=>{},onSettings:()=>{}}),language);
 const building:Progress={phase:'planning',step:'listing',completed:19693,total:0,bytes:5e11,totalBytes:0,speed:0,file:'a/b.jpg',share:.68};

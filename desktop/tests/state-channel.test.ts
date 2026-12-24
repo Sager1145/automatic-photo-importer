@@ -1,14 +1,13 @@
-import { freshOrganizeOptions } from '../run-policy';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createStateChannel,createStateReceiver,type StateUpdate} from '../state-channel';
 import type {AppState,Inventory,Job,Review} from '../shared';
 import {text} from '../messages';
 import {withFigures} from '../core/inventory';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 function inventory(name='photo.nef'):Inventory{return withFigures({files:[{path:'/card/'+name,relative:name,size:8,kind:'RAW',included:true}],media:1,companions:0,unknown:0,bytes:8,unknownExtensions:{},elapsedMs:1});}
-function state():AppState{return {preferences:uiPreferences({destinations:[],template:'{year}/{yyyymm}/{camera}'}),sources:[{id:'card',name:'Card',path:'/card',transport:'storage'}],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()};}
+function state():AppState{return appState({preferences:uiPreferences({destinations:[],template:'{year}/{yyyymm}/{camera}'}),sources:[{id:'card',name:'Card',path:'/card',transport:'storage'}]});}
 function review():Review{return {id:'review',kind:'import',source:{id:'card',name:'Card',path:'/card',transport:'storage'},backup:false,plans:[{source:'/card',root:'/backup',rootIdentity:'disk',entries:[{id:'photo',source:'/card/photo.nef',destination:'/backup/photo.nef',size:8,kind:'RAW',digest:'abc',skip:false,family:'photo'}]}]};}
 const wire=(update:StateUpdate)=>structuredClone(update);
 

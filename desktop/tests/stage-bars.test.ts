@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -8,11 +7,11 @@ import {I18nProvider} from '../renderer/i18n';
 import {ImportDashboard,SidebarSources,SourceRow,SourceSteps,totalStageLayers} from '../renderer/RootApp';
 import {OrganizationProgress,ProgressDisplay,jobStageLayers} from '../renderer/progress';
 import type {AppState,Job,Progress} from '../shared';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A006']}) as AppState['preferences'];
 const card={id:'card',name:'Card',path:'/Volumes/CARD',transport:'storage' as const,selected:true,total:128e9,free:40e9};
-const stateWith=(extra:Partial<AppState>):AppState=>({preferences,sources:[card],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
+const stateWith=(extra:Partial<AppState>):AppState=>appState({preferences,sources:[card],...extra});
 const render=(node:ReturnType<typeof createElement>)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:node}));
 const css=readFileSync(new URL('../renderer/styles.css',import.meta.url),'utf8');
 const progress=(extra:Partial<Progress>={}):Progress=>({phase:'copying',completed:40,total:100,bytes:40,totalBytes:100,speed:1e6,file:'a.jpg',startedAt:new Date(0).toISOString(),...extra});

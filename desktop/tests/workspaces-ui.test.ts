@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
@@ -8,10 +7,11 @@ import {I18nProvider} from '../renderer/i18n';
 import {normalizePreferences} from '../preferences';
 import type {AppState,Job,Source} from '../shared';
 import {gated} from './gated';
+import { appState } from './fixtures/ui';
 const media:Source={id:'card',name:'Media card',path:'/card',transport:'storage',selected:true};
 const files=Object.assign({id:'files',name:'Documents folder',path:'/docs',transport:'folder' as const,selected:true},{backup:true});
 const organization:Job={id:'organize',source:{id:'library:/backup',name:'Existing library',path:'/backup',transport:'folder'},phase:'copying',organization:true,backup:false,errors:[]};
-const state=(extra:Partial<AppState>={}):AppState=>gated({preferences:normalizePreferences({destinations:['/backup'],showDashboard:false}),sources:[media,files],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
+const state=(extra:Partial<AppState>={}):AppState=>gated(appState({preferences:normalizePreferences({destinations:['/backup'],showDashboard:false}),sources:[media,files],...extra}));
 const render=(child:ReturnType<typeof createElement>)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:child}));
 const desk=(value:AppState,mode:'media'|'files')=>render(createElement(ImportDesk,{state:value,act:()=>{},inspect:()=>{},onOrganization:()=>{},onSettings:()=>{},mode}));
 test('an empty mode says where the other mode\'s connected sources are and switches to it',()=>{

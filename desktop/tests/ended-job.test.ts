@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createElement } from 'react';
@@ -6,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { I18nProvider } from '../renderer/i18n';
 import type { AppState, Job } from '../shared';
 import { defaultPreferences } from '../preferences';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const preferences: AppState['preferences'] = uiPreferences({destinations:['/b']});
 const card = { id: 'card', name: 'Card', path: '/Volumes/CARD', transport: 'storage' as const, selected: true, total: 300e9, free: 50e9 };
@@ -16,7 +15,7 @@ const verifiedError = (over: Partial<Job> = {}): Job => ({ id: 'j', source: card
 const render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { ...defaultPreferences, language:'en', children: child }));
 const desk = async (jobs: Job[]) => {
   const { ImportDesk } = await import('../renderer/RootApp');
-  return render(createElement(ImportDesk, { state: { preferences, sources: [card], jobs, history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
+  return render(createElement(ImportDesk, { state: appState({preferences,sources: [card],jobs}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
 };
 
 test('a job that ended with every file verified is 100%, on the card and in the header', async () => {
@@ -38,7 +37,7 @@ test('the card and the header read 100% and Verified-style finished state for su
   assert.match(page, /100%/);
   assert.doesNotMatch(page, /99%/);
   const { ImportDashboard } = await import('../renderer/RootApp');
-  const dashboard = render(createElement(ImportDashboard, { state: { preferences, sources: [card], jobs: [verifiedError()], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {} }));
+  const dashboard = render(createElement(ImportDashboard, { state: appState({preferences,sources: [card],jobs: [verifiedError()]}), act: () => {} }));
   const total = dashboard.slice(dashboard.indexOf('data-testid="total-progress"'));
   assert.match(total, /100%/);
   assert.doesNotMatch(total.slice(0, 600), /99%/);
@@ -48,7 +47,7 @@ test('the header is not finished while a job ended short of 100%', async () => {
   const { ImportDashboard } = await import('../renderer/RootApp');
   const other = { ...card, id: 'other', name: 'Other' };
   const unfinished = verifiedError({ id: 'k', source: other, progress: { phase: 'copying', completed: 10, total: 100, bytes: 1e9, totalBytes: 1e10, speed: 0, file: '' }, fraction: 0.3 });
-  const dashboard = render(createElement(ImportDashboard, { state: { preferences, sources: [card, other], jobs: [verifiedError(), unfinished], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {} }));
+  const dashboard = render(createElement(ImportDashboard, { state: appState({preferences,sources: [card, other],jobs: [verifiedError(), unfinished]}), act: () => {} }));
   const total = dashboard.slice(dashboard.indexOf('data-testid="total-progress"'));
   assert.doesNotMatch(total.slice(0, 600), /100%/);
 });

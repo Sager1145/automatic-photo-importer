@@ -1,16 +1,15 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ErrorLog,clearErrors,driveName,gatherErrors} from '../error-log';
 import {text} from '../messages';
 import type {AppState,Job} from '../shared';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const preferences:AppState['preferences']=uiPreferences({textScale:1,destinations:['/Volumes/A006']});
 const untitled={id:'untitled',name:'Untitled',path:'/Volumes/Untitled',transport:'storage' as const};
 const folder={id:'folder',name:'photobackup',path:'/Volumes/A006/photobackup',transport:'folder' as const};
 const job=(extra:Partial<Job>):Job=>({id:'j1',source:untitled,phase:'error',errors:[],backup:false,...extra});
-const state=(extra:Partial<AppState>={}):AppState=>({preferences,sources:[untitled,folder],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
+const state=(extra:Partial<AppState>={}):AppState=>appState({preferences,sources:[untitled,folder],...extra});
 
 test('the drive name comes from the mounted volume, else the source name',()=>{
  assert.equal(driveName('/Volumes/A006/photobackup/2022','photobackup'),'A006');

@@ -16,6 +16,7 @@ import {I18nProvider,languages,createTranslator} from '../renderer/i18n';
 import {SettingsPage,DuplicateRemovalChoice,duplicateRemovalText} from '../renderer/RootApp';
 import type {AppState,Metadata,Review,Source} from '../shared';
 import {planOptions} from './fixtures/plans';
+import {appState} from './fixtures/ui';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
@@ -107,7 +108,7 @@ test('a drive transfer deletes from the source only the files already in the lib
  assert.equal(result.folders,0,'emptied folders are not removed by this');
 });
 
-const state=(preferences=defaultPreferences):AppState=>({preferences,sources:[],jobs:[],history:[],platform:'win32',organizeOptions:freshOrganizeOptions(preferences)});
+const state=(preferences=defaultPreferences):AppState=>appState({preferences,platform:'win32',organizeOptions:freshOrganizeOptions(preferences)});
 test('Settings shows one switch per kind of run with its default, in every language',()=>{
  for(const language of languages){
   const t=createTranslator(language),markup=renderToStaticMarkup(createElement(I18nProvider,{language,children:createElement(SettingsPage,{state:state({...defaultPreferences,language}),act:()=>{},busy:false})}));

@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as fs from 'node:fs/promises';
@@ -10,6 +9,7 @@ import { createTranslator, I18nProvider, languages } from '../renderer/i18n';
 import { EtaTracker, stampEstimates } from '../eta';
 import * as core from '../core/index';
 import type { AppState, Job, Metadata } from '../shared';
+import { appState } from './fixtures/ui';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const preferences = { language: 'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout: 'flat', videoTemplate: '' } as unknown as AppState['preferences'];
@@ -19,7 +19,7 @@ const checking = (total: number, totalBytes: number): Job => ({ id: 'j', source:
 test('metadata checking measures and shows files/s only', async () => {
   const { PlanningProgress } = await import('../renderer/RootApp');
   const tracker = new EtaTracker(), job = checking(1000, 4e9);
-  const state: AppState = { preferences, sources: [card], jobs: [job], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() };
+  const state: AppState = appState({preferences,sources: [card],jobs: [job]});
   for (let s = 0; s <= 10; s++) { job.progress = { ...job.progress!, completed: s * 40, bytes: s * 40 * 4e6 }; stampEstimates(state, tracker, 2_000_000 + s * 1000); }
   assert.ok(job.progress!.fileRate! > 36 && job.progress!.fileRate! < 44, `${job.progress!.fileRate} files/s`);
   assert.equal(job.progress!.speed, 0, 'the bytes of the files covered are not data moved');
@@ -34,7 +34,7 @@ test('metadata checking measures and shows files/s only', async () => {
 
 test('time left stays steady while files finish in bursts of a batch', () => {
   const tracker = new EtaTracker(), job = checking(29000, 29000 * 5e6);
-  const state: AppState = { preferences, sources: [card], jobs: [job], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() };
+  const state: AppState = appState({preferences,sources: [card],jobs: [job]});
   let completed = 0, last: number | undefined, worst = 0;
   for (let ms = 0; ms <= 120_000; ms += 100) {
     if (!(ms > 60_000 && ms < 63_000) && (ms / 100) % 2 === 0) completed += 48; // about 240 files/s in bursts

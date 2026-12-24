@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
@@ -6,10 +5,10 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {I18nProvider} from '../renderer/i18n';
 import {ImportDashboard,SidebarDestinations,destinationReadiness} from '../renderer/RootApp';
 import type {AppState} from '../shared';
-import { uiPreferences } from './fixtures/ui';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A']});
-const state=(destinationStatus:AppState['destinationStatus']):AppState=>({preferences,sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),destinationStatus});
+const state=(destinationStatus:AppState['destinationStatus']):AppState=>appState({preferences,destinationStatus});
 const dashboard=(value:AppState)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:createElement(ImportDashboard,{state:value,act:()=>{}})}));
 const offlineText='A destination is offline. Reconnect it to import.';
 
