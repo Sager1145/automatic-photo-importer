@@ -108,7 +108,7 @@ function ProgressBar({ value, label, indeterminate = false, layers = [] }: { val
 }
 /** The job has stopped for good: finished, failed or stopped. */
 export const ended = (job: Job) => job.phase === 'complete' || job.phase === 'error' || job.phase === 'stopped';
-/** Every file was verified and none failed: whatever else ended the job (cleanup leftovers), the copy itself is done. */
+/** Every file is in the backup (copied, or found there; quickMatched tells how many were not read in full) and none failed: whatever else ended the job (cleanup leftovers), the copy itself is done. */
 export function allVerified(job: Job): boolean {
   const progress = job.progress, result = job.importResult;
   // The import's result is what History reports; the last progress event only says how far its step got.
@@ -119,9 +119,11 @@ export function allVerified(job: Job): boolean {
 export function endedResult(job?: Job): Job['importResult'] {
   return job && ended(job) && !job.organization && !jobFinished(job) ? job.importResult : undefined;
 }
-/** A job's counter: an import that ended short shows what it did, as History does ("0 copied · 0 already in the backup"); otherwise its step's count. */
+/** Files an ended import took from the backup by quick match alone: neither copy was read in full, so the import is not shown as verified. */
+export const quickMatched = (job?: Job): number => job && ended(job) && !job.organization ? job.importResult?.quick ?? 0 : 0;
+/** A job's counter: an import that ended short, or whose files were not all read in full, shows what it did, as History does ("0 copied · 0 already in the backup"); otherwise its step's count. */
 export function jobCount(job: Job, progress: Progress, t: ReturnType<typeof createTranslator>, formatNumber: (value: number) => string, organization = false, formatBytes?: (value: number) => string): string {
-  const result = endedResult(job);
+  const result = quickMatched(job) ? job.importResult : endedResult(job);
   return result ? t("{copied} copied · {skipped} already in the backup", { copied: formatNumber(result.copied), skipped: formatNumber(result.skipped) }) : progressCount(progress, t, formatNumber, organization, formatBytes);
 }
 /** Complete, or ended with an error only after every file was verified. */
@@ -246,7 +248,7 @@ export function jobTiming(job: Job, t: ReturnType<typeof createTranslator>, held
  * full. Undefined while nothing is measured, so the bar is indeterminate rather than guessed. */
 export function cardFraction(job: Job): number | undefined {
   if (job.phase === 'complete' || ended(job) && allVerified(job)) return 1;
-  // An import that ended short: the share of its planned copies that are verified, never the step's last count.
+  // An import that ended short: the share of its planned copies that are in the backup, never the step's last count.
   const result = endedResult(job);
   if (result?.planned) return Math.min(.99, (result.copied + result.skipped) / result.planned);
   // A listing's total is only an estimate and its counter shows none: no share of the job is claimed yet.

@@ -635,10 +635,11 @@ function ejectDeps():EjectDeps{return {view:ejectView,holdsBackup,setEjecting,ej
 /** Auto-eject: a card or drive whose import finished clean and verified is ejected when Settings say so (after Delete originals, when that is offered). */
 async function maybeAutoEject(job:Job){
  const source=state.sources.find(item=>item.id===job.source.id);
- const skipped=(reason:string)=>{log('normal','eject','auto-eject-skipped',{name:source?.name,reason},job.id);if(source)addHistory(text(source.name),message('history.autoEjectSkipped',{name:source.name}),'attention');};
+ const skipped=(reason:string,why?:Message)=>{log('normal','eject','auto-eject-skipped',{name:source?.name,reason},job.id);if(source)addHistory(text(source.name),why??message('history.autoEjectSkipped',{name:source.name}),'attention');};
  try{
   const decision=source?autoEjectDecision(ejectView(),job,source,state.preferences,holdsBackup):'no';
   if(decision==='busy')return skipped('in use');
+  if(source&&decision==='quick')return skipped('quick matches were not read in full',message('history.autoEjectQuick',{name:source.name,count:job.importResult?.quick??0}));
   if(!source||decision!=='eject')return;
   await ejectSource(ejectDeps(),source);
   log('normal','eject','auto-ejected',{name:source.name,path:source.path},job.id);
@@ -1128,7 +1129,7 @@ async function run(job:Job,control:AbortController,input:Prepared|RunRequest){
   }
   // The whole job's counts: files published before a pause are copies of this job, not files already in the backup.
   if(ledger)executed=ledger.totals(executed);
-  const {copied,skipped,routed,moved,retained,retainedBytes,released,releasedBytes,foldersRemoved=0,removed,errors,warnings=[],notes,appleDouble}=executed;
+  const {copied,skipped,quick=0,routed,moved,retained,retainedBytes,released,releasedBytes,foldersRemoved=0,removed,errors,warnings=[],notes,appleDouble}=executed;
   addErrors(job,...errors.map(text));recordIssues(job,warnings);
   for(const error of errors)log('normal','job','error',{message:text(error)});for(const issue of warnings)log('normal','job',issue.severity==='error'?'error':'warning',{...issue});
   // "._" files kept or not checked are warnings too; recorded here so both reports below carry them.
@@ -1138,14 +1139,14 @@ async function run(job:Job,control:AbortController,input:Prepared|RunRequest){
   rememberPlaced(plans,prefs,reorganize?undefined:outcomes,prepared.useFileDate,errors.length===0);
   // Files actually verified where an older rule filed them (a family that failed is not counted).
   const olderRules=routed??0;
-  await saveReport('execution.json',{copied,skipped,moved,retained,retainedBytes,released,releasedBytes,removed,errors,warnings:reported,notes,appleDouble,...(prepared.elsewhere?{olderRules:{files:olderRules,partialFamilies:prepared.elsewhere.partialFamilies,skippedSizeGroups:prepared.elsewhere.skipped.map(item=>({...item,reason:'skipped: too many same-size files'})),paths:olderRulesPaths(plans)}}:{}),skipErrors:prepared.skipErrors,failedCount:failed.length,failed});
+  await saveReport('execution.json',{copied,skipped,...(quick?{quickMatched:quick}:{}),moved,retained,retainedBytes,released,releasedBytes,removed,errors,warnings:reported,notes,appleDouble,...(prepared.elsewhere?{olderRules:{files:olderRules,partialFamilies:prepared.elsewhere.partialFamilies,skippedSizeGroups:prepared.elsewhere.skipped.map(item=>({...item,reason:'skipped: too many same-size files'})),paths:olderRulesPaths(plans)}}:{}),skipErrors:prepared.skipErrors,failedCount:failed.length,failed});
   const entries=plans.reduce((sum,item)=>sum+destinationEntries(item).length,0);
   // Informational (a warning, never an error): a "._" file that could not be judged or removed is simply kept.
   const appleDoubleLine=!!appleDouble&&(appleDouble.removed+appleDouble.kept+appleDouble.orphans+appleDouble.warnings.length+appleDouble.folderWarnings.length>0)&&message('job.appleDouble',{removed:appleDouble.removed,kept:appleDouble.kept,orphans:appleDouble.orphans,failed:appleDouble.warnings.length,folders:appleDouble.folderWarnings.length}),dsStoreLine=!!appleDouble?.dsStore&&message('job.dsStore',{count:appleDouble.dsStore});
   job.alreadyImported=!reorganize&&entries>0&&copied===0&&!removed&&errors.length===0&&errorTotal(job)===0;
   await saveReport('summary.json',{producer:'desktop-app',...reportSummary(errors,reported,failed.length),retainedOriginals:true,jobId:job.id,kind,sourceFolders,finished:new Date().toISOString()});
   job.phase=errorTotal(job)?'error':'complete';
-  if(!reorganize)job.importResult={copied,skipped,planned:entries,errors:errorTotal(job)};
+  if(!reorganize)job.importResult={copied,skipped,...(quick?{quick}:{}),planned:entries,errors:errorTotal(job)};
   // Remove confirmed duplicates (drive transfers): only when this import's review was shown and applied with its box ticked
   // (never an automatic, queued or unreviewed run). After an import that finished clean and was not stopped, the source photos
   // and videos it found already in the library are read again at the source and in the library, and only those that still
@@ -1175,8 +1176,8 @@ async function run(job:Job,control:AbortController,input:Prepared|RunRequest){
    if(files.length){importedOriginals.set(job.id,{root:job.source.path,files,...(job.source.drive?.volumeId?{volumeId:job.source.drive.volumeId}:{})});job.verifiedOriginals=files.length;}
    if(files.length||withheld.length)await saveReport('verified-originals.json',{root:job.source.path,files,withheld});
   }
-  if(!reorganize&&job.phase==='complete'&&(prefs.verifyCopies!==false||job.alreadyImported))noteDevice(job.source,'import');
-  job.detail=reorganize?joined(...organizedText(moved,retained,retainedBytes,errorTotal(job)),failed.length>0&&message('job.skippedErrors',{count:failed.length}),prepared.problems.some(item=>item.collected)&&message('job.problemsCollected',{count:prepared.problems.filter(item=>item.collected).length}),prepared.problems.some(item=>!item.collected)&&message('job.problemsSkipped',{count:prepared.problems.filter(item=>!item.collected).length}),!!released&&message('job.releasedDuplicates',{count:released,size:{bytes:releasedBytes??0}}),foldersRemoved&&message('job.foldersRemoved',{count:foldersRemoved}),appleDoubleLine,dsStoreLine,notes.length>0&&text(notes[0]!)):job.alreadyImported?joined(message('job.alreadyImported',{count:entries}),olderRules>0&&message('job.olderRules',{count:olderRules}),sourceDuplicatesLine):joined(message(policy.verifyCopies!==false?'job.copiedVerified':'job.copied',{copied,skipped}),sourceDuplicatesLine,olderRules>0&&message('job.olderRules',{count:olderRules}),failed.length>0&&message('job.skippedErrors',{count:failed.length}),prepared.problems.length>0&&message('job.problemsSkipped',{count:prepared.problems.length}),appleDoubleLine,message('job.errors',{count:errorTotal(job)}),prefs.copyMode==='mirror'&&message(errorTotal(job)?'job.mirrorIncomplete':'job.mirrorVerified'));addHistory(message(job.backup?'history.driveBackup':'history.import',{name:job.source.name}),job.detail,job.phase==='error'?'attention':'done');
+  if(!reorganize&&job.phase==='complete'&&!quick&&(prefs.verifyCopies!==false||job.alreadyImported))noteDevice(job.source,'import');
+  job.detail=reorganize?joined(...organizedText(moved,retained,retainedBytes,errorTotal(job)),failed.length>0&&message('job.skippedErrors',{count:failed.length}),prepared.problems.some(item=>item.collected)&&message('job.problemsCollected',{count:prepared.problems.filter(item=>item.collected).length}),prepared.problems.some(item=>!item.collected)&&message('job.problemsSkipped',{count:prepared.problems.filter(item=>!item.collected).length}),!!released&&message('job.releasedDuplicates',{count:released,size:{bytes:releasedBytes??0}}),foldersRemoved&&message('job.foldersRemoved',{count:foldersRemoved}),appleDoubleLine,dsStoreLine,notes.length>0&&text(notes[0]!)):job.alreadyImported?joined(message(quick?'job.alreadyFound':'job.alreadyImported',{count:entries}),quick>0&&message('job.quickMatched',{count:quick}),olderRules>0&&message('job.olderRules',{count:olderRules}),sourceDuplicatesLine):joined(message(policy.verifyCopies!==false?'job.copiedVerified':'job.copied',{copied,skipped}),quick>0&&message('job.quickMatched',{count:quick}),sourceDuplicatesLine,olderRules>0&&message('job.olderRules',{count:olderRules}),failed.length>0&&message('job.skippedErrors',{count:failed.length}),prepared.problems.length>0&&message('job.problemsSkipped',{count:prepared.problems.length}),appleDoubleLine,message('job.errors',{count:errorTotal(job)}),prefs.copyMode==='mirror'&&(errorTotal(job)?message('job.mirrorIncomplete'):!quick&&message('job.mirrorVerified')));addHistory(message(job.backup?'history.driveBackup':'history.import',{name:job.source.name}),job.detail,job.phase==='error'?'attention':'done');
  }catch(error){await saveReport('failure.json',{producer:'desktop-app',passed:false,error:errorText(error),aborted:signal.aborted,finished:new Date().toISOString()}).catch(()=>{});if(signal.aborted&&pausing.delete(job.id)){job.phase='stopped';job.paused=true;job.detail=message(job.organization?'job.organizationPaused':'job.paused');
    // An import keeps what Continue needs: its plan (not a USB camera's, listed anew), staged copies not yet verified, and what it verified.
    if(ledger){const held=reservations.get(job.id);pausedImports.set(job.id,{...(prepared&&!prepared.stage&&prepared.review.kind==='import'?{plan:prepared}:{}),copies:copies??new PausedCopies(),outcomes:ledger.outcomes,...(held?{reserved:structuredClone(held)}:{})});log('normal','job','paused-kept',{plan:!!prepared&&!prepared.stage,staged:copies?.stages.size??0,verified:copies?.checked.size??0,outcomes:ledger.outcomes.size},job.id);}

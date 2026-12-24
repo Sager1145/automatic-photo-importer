@@ -64,17 +64,20 @@ export function originalsBlocked(view:Pick<EjectView,'jobs'|'sources'|'scanningS
 /** The volume recorded when the job ran is no longer the one mounted at its source: a different card, whatever the mount point. */
 export const originalsVolumeChanged=(recorded:string|undefined,current:string|undefined):boolean=>!!recorded&&recorded!==current;
 
-/** What auto-eject does when an import job ends: eject now, wait (the user still decides about originals), busy (in use, so
+/** What auto-eject does when an import job ends: eject now, wait (the user still decides about originals), quick (files that
+ * quick match never read in full: not proven to be in the backup, so the card stays and the user should know), busy (in use, so
  * it was not ejected and the user should know), or do nothing. */
-export function autoEjectDecision(view:EjectView,job:Job,source:Source|undefined,preferences:Pick<Preferences,'autoEject'|'deleteOriginalsCards'|'verifyCopies'>,holdsBackup:(source:Source)=>boolean=()=>false):'eject'|'wait'|'busy'|'no' {
+export function autoEjectDecision(view:EjectView,job:Job,source:Source|undefined,preferences:Pick<Preferences,'autoEject'|'deleteOriginalsCards'|'verifyCopies'>,holdsBackup:(source:Source)=>boolean=()=>false):'eject'|'wait'|'quick'|'busy'|'no' {
  if(preferences.autoEject!==true||!source||source.transport!=='storage'||job.organization||job.source.id!==source.id)return 'no';
  if(job.phase!=='complete'||job.failedFiles||errorTotal(job)!==0)return 'no';
  if(latestImport(view,source)?.id!==job.id)return 'no';
- // Verified: the copies were read back, or nothing needed copying because every file was already verified in the backup.
+ // The copies were read back, or nothing needed copying because every file was already in the backup (one only quick match
+ // accepted holds the card below).
  if(preferences.verifyCopies===false&&!job.alreadyImported)return 'no';
  if(holdsBackup(source))return 'no';
  // Delete originals is offered (or running) for this job: wait until it finishes or the user ejects.
  if(preferences.deleteOriginalsCards===true&&originalsPending(job))return 'wait';
+ if(job.importResult?.quick)return 'quick';
  if(sourceInUse(view,source)||ejectingSource(view,source))return 'busy';
  return 'eject';
 }

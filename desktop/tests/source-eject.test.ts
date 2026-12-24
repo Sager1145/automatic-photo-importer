@@ -128,7 +128,14 @@ test('auto-eject decision: only clean, verified card imports, and it waits for D
  assert.equal(autoEjectDecision(view([folder],[job(card)]),job(card),undefined,prefs),'no','a drive already unplugged');
  assert.equal(decide({},job(card),card,{review:{source:card} as never}),'busy','an open review');
  assert.equal(decide({verifyCopies:false}),'no','copies were not read back');
- assert.equal(decide({verifyCopies:false},job(card,{alreadyImported:true})),'eject','everything was already verified in the backup');
+ assert.equal(decide({verifyCopies:false},job(card,{alreadyImported:true})),'eject','every file was already in the backup and compared by checksum');
+ const quick={copied:0,skipped:12,quick:3,planned:12,errors:0};
+ assert.equal(decide({},job(card,{alreadyImported:true,importResult:quick})),'quick','quick match never read three files in full: the card stays');
+ assert.equal(decide({verifyCopies:false},job(card,{alreadyImported:true,importResult:quick})),'quick');
+ assert.equal(decide({},job(card,{importResult:{...quick,copied:9,skipped:3}})),'quick','also beside files copied and verified');
+ assert.equal(decide({},job(card,{importResult:{copied:9,skipped:3,planned:12,errors:0}})),'eject','the others were compared by checksum');
+ assert.equal(decide({autoEject:false},job(card,{importResult:quick})),'no');
+ assert.equal(decide({deleteOriginalsCards:true},job(card,{verifiedOriginals:9,importResult:{...quick,copied:9,skipped:3}})),'wait','Delete originals is decided first');
  assert.equal(decide({},job(card),card,{},()=>true),'no','a drive that holds the backup');
  assert.equal(decide({deleteOriginalsCards:true},job(card,{verifiedOriginals:12})),'wait','deletable originals are waiting');
  assert.equal(decide({deleteOriginalsCards:true},job(card,{verifiedOriginals:12,deletingOriginals:{completed:1,total:12}})),'wait');

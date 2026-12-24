@@ -18,7 +18,7 @@ export class PhaseLog {
    this.seen.set(job.id,{phase:job.phase,at:now,...(before?.stopping?{stopping:before.stopping}:{})});
    if(terminal.has(job.phase))log('normal','job','job-end',{result:job.phase,errors:job.errors.length,
     // An import's own result (History's numbers); the last progress count only for other jobs: it is not what was copied.
-    ...(job.importResult?{copied:job.importResult.copied,alreadyInBackup:job.importResult.skipped}:{copied:job.progress?.completed}),...(before?.stopping?{stopRequested:before.stopping}:{}),startedAt:job.startedAt,paused:job.paused===true},job.id);
+    ...(job.importResult?{copied:job.importResult.copied,alreadyInBackup:job.importResult.skipped,...(job.importResult.quick?{quickMatched:job.importResult.quick}:{})}:{copied:job.progress?.completed}),...(before?.stopping?{stopRequested:before.stopping}:{}),startedAt:job.startedAt,paused:job.paused===true},job.id);
    else log('normal','job','phase-start',{phase:job.phase,source:job.source.name,path:job.source.path,transport:job.source.transport,organization:!!job.organization,backup:job.backup,...(before?{previous:before.phase}:{})},job.id);
   }
   if(this.seen.size>jobs.length*2+20){const live=new Set(jobs.map(job=>job.id));for(const id of this.seen.keys())if(!live.has(id))this.seen.delete(id);}

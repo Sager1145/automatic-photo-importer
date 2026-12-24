@@ -439,6 +439,8 @@ Source|来源|來源|ソース
 Destination|目标|目的地|保存先
 Type / size|类型 / 大小|類型 / 大小|種類 / サイズ
 Checksum|校验和|校驗碼|チェックサム
+Keep matched|保留已匹配文件|保留已比對檔案|照合済みを保持
+Not read in full|未完整读取|未完整讀取|全体は未読み込み
 Keep verified|保留已校验文件|保留已驗證檔案|検証済みを保持
 Copy|复制|複製|コピー
 No files need to be processed.|没有需要处理的文件。|沒有需要處理的檔案。|処理が必要なファイルはありません。
@@ -544,6 +546,8 @@ Checking folder|检查文件夹|檢查資料夾|フォルダを確認
 {stage}, {percent}%|{stage}，{percent}%|{stage}，{percent}%|{stage}、{percent}%
 Already imported|已导入|已匯入|読み込み済み
 All {count} files are in the backup and verified|全部 {count} 个文件已在备份中并通过校验|全部 {count} 個檔案已在備份中並通過驗證|{count} 件すべてがバックアップ済みで検証済みです
+{count} not read in full|{count} 个未完整读取|{count} 個未完整讀取|{count} 件は全体を未読み込み
+Files matched by Quick match were not read in full|快速匹配找到的文件未完整读取|快速比對找到的檔案未完整讀取|クイック照合で見つかったファイルは全体を読み込んでいません
 All files are in the backup and verified|所有文件已在备份中并通过校验|所有檔案已在備份中並通過驗證|すべてのファイルがバックアップ済みで検証済みです
 A destination is offline. Reconnect it to import.|有目标离线，请重新连接后再导入。|有目的地離線，請重新連接後再匯入。|保存先がオフラインです。再接続してから読み込んでください。
 A verified copy on both drives.|在两个驱动器上各保存一份校验副本。|在兩個磁碟上各保存一份驗證副本。|両方のドライブに検証済みコピーを保存します。
@@ -785,6 +789,7 @@ files without an extension|无扩展名的文件|無副檔名的檔案|拡張子
 Preview of {name}|{name} 的预览|{name} 的預覽|{name} のプレビュー
 {name}: import preview|{name}：导入预览|{name}：匯入預覽|{name}：インポートのプレビュー
 {count} copies to write|待写入 {count} 份副本|待寫入 {count} 份副本|コピー予定 {count} 件
+{count} matched, not read in full|{count} 个已匹配，未完整读取|{count} 個已比對，未完整讀取|{count} 件照合済み（全体は未読み込み）
 {count} already verified|{count} 个已校验|{count} 個已驗證|{count} 件検証済み
 {size} to organize|待整理 {size}|待整理 {size}|整理予定 {size}
 {size} to copy|待复制 {size}|待複製 {size}|コピー予定 {size}

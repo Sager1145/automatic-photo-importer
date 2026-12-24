@@ -1520,7 +1520,7 @@ async function directFamily(run:Run,family:PlanEntry[],options:ExecutionOptions,
     }
   }
 }
-export interface ExecutionResult {copied:number;skipped:number;/** Files verified where an earlier folder rule filed them, not at the route now wanted. */routed?:number;removed?:number;errors:string[];/** Cleanup leftovers and other notes that left the data safe; never failures. */warnings?:ExecutionIssue[];appleDouble?:AppleDoubleReport;}
+export interface ExecutionResult {copied:number;skipped:number;/** Files among `skipped` accepted by quick match: name, size, capture EXIF and the first and last 64 KB agree, but neither copy was read in full. Absent when there are none. */quick?:number;/** Files verified where an earlier folder rule filed them, not at the route now wanted. */routed?:number;removed?:number;errors:string[];/** Cleanup leftovers and other notes that left the data safe; never failures. */warnings?:ExecutionIssue[];appleDouble?:AppleDoubleReport;}
 export async function execute(transfer:TransferPlan,signal?:AbortSignal,onProgress?:(progress:Progress)=>void,options:ExecutionOptions={}):Promise<ExecutionResult> {
   const [result]=await executeMany([transfer],signal,onProgress&&((_index,value)=>onProgress(value)),options);
   if(result instanceof Error) throw result;
@@ -1589,7 +1589,7 @@ export async function executeMany(transfers:TransferPlan[],signal?:AbortSignal,o
             log('detailed','exec','preflight',{source:entry.source,destination:entry.destination,decision:same===true?'skip':'retry',reason:same===true?'quick match: first and last 64 KB still identical':'quick match no longer holds'});
             if(same!==true)throw new Error(`Destination changed after copy preparation; retry: ${entry.destination}`);
           }
-          for(const entry of batch.family){run.counted.add(entry.id);run.completed++;run.result.skipped++;checked++;}
+          for(const entry of batch.family){run.counted.add(entry.id);run.completed++;run.result.skipped++;run.result.quick=(run.result.quick??0)+1;checked++;}
           existing(path.basename(batch.family[0]!.source));
         } catch(error) { if(isAbort(error))throw error; fail(run,batch,error);run.result.errors.push(...batch.errors);batch.errors=[]; }
       }
