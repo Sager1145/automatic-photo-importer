@@ -17,6 +17,16 @@ export async function scanned(h:Harness,sourceId='fixture:1'){
  await h.action({type:'scan',sourceId});
  await h.waitFor(`media scan of ${sourceId}`,async()=>!!(await h.state()).sourceInventories?.[sourceId]);
 }
+/** A JPEG of over 128 KB with a capture time and camera, so quick match can take it by its details and its ends. */
+const datedPhoto=(seed:number)=>{
+ const text=(value:string)=>Buffer.from(value+'\0','latin1'),model=text('QA CAMERA'),date=text('2024:02:03 12:00:0'+seed);
+ const tag=(id:number,type:number,count:number,value:number)=>{const out=Buffer.alloc(12);out.writeUInt16LE(id,0);out.writeUInt16LE(type,2);out.writeUInt32LE(count,4);out.writeUInt32LE(value,8);return out;};
+ const table=(...tags:Buffer[])=>{const count=Buffer.alloc(2);count.writeUInt16LE(tags.length);return Buffer.concat([count,...tags,Buffer.alloc(4)]);};
+ // TIFF header (8), IFD0 with two tags (30), Exif IFD with one tag (18), then the two texts.
+ const exif=Buffer.concat([Buffer.from('Exif\0\0II*\0\x08\0\0\0','latin1'),table(tag(0x110,2,model.length,56),tag(0x8769,4,1,38)),table(tag(0x9003,2,date.length,56+model.length)),model,date]);
+ const segment=(marker:number,body:Buffer)=>{const head=Buffer.from([0xff,marker,0,0]);head.writeUInt16BE(body.length+2,2);return Buffer.concat([head,body]);};
+ return Buffer.concat([Buffer.from([0xff,0xd8]),segment(0xe1,exif),...Array.from({length:6},(_,index)=>segment(0xfe,Buffer.alloc(50000,seed*10+index))),Buffer.from([0xff,0xd9])]);
+};
 type Row={sourceId:string;height:number;width:number;controlsFit:boolean;outside:string[]};
 const cardRows=`Array.from(document.querySelectorAll('article.source-row')).map(card=>{const box=card.getBoundingClientRect();const outside=Array.from(card.querySelectorAll('button')).filter(control=>{if(!control.checkVisibility())return false;const b=control.getBoundingClientRect();return !(b.left>=box.left-1&&b.right<=box.right+1&&b.top>=box.top-1&&b.bottom<=box.bottom+1);}).map(control=>(control.getAttribute('aria-label')||control.textContent||'').trim().slice(0,40)+' '+JSON.stringify(control.getBoundingClientRect()));return {sourceId:card.dataset.sourceId,height:box.height,width:box.width,controlsFit:outside.length===0,outside};})`;
 
@@ -205,5 +215,31 @@ export const importChecks=(ctx:Context):Check[]=>[
    assert.ok((await fs.stat(nested)).isDirectory());
    const hashes=new Set([...await digests(nested),...await digests((await h.state()).preferences.videoDestinations![0]!),...await digests(await otherFilesRoot(nested))]);for(const [file,hash] of ctx.originals)if(file.startsWith(path.join(ctx.root,'source-')))assert.ok(hashes.has(hash),`Concurrent import missing ${file}`);
   }finally{await h.prefs(photoFolders(ctx,'photobackup'));}});
+ }},
+ {id:'import-quick-match',stage:'imports',suite:'import',title:'Photos that Quick match finds in the backup are never called verified: in the review, on the card, in the job details and in the job record',covers:['quick match wording','no verified import without a full read'],budgetMs:120000,run:async h=>{
+  // One match in 50 is read in full anyway: with three photos at least one stays a quick match.
+  const photos=[1,2,3].map(seed=>({file:path.join(ctx.root,'source-1',`QUICK_${seed}.JPG`),bytes:datedPhoto(seed)})),copies:string[]=[];
+  try{
+   for(const photo of photos)await fs.writeFile(photo.file,photo.bytes);
+   await filedByFileDate(h,async()=>{
+    const review=async()=>{await h.action({type:'preview',sourceId:'fixture:1'});await h.waitFor('review',async()=>!!(await h.state()).review);return (await h.state()).review!.plans[0]!.entries.filter(entry=>photos.some(photo=>photo.file===entry.source));};
+    // Copies the app didn't make, at the places it would file these photos: it has no checksum for them.
+    for(const entry of await review()){copies.push(entry.destination);await fs.mkdir(path.dirname(entry.destination),{recursive:true});await fs.copyFile(entry.source,entry.destination);}
+    assert.equal(copies.length,3);await h.action({type:'discardReview'});
+    assert.ok((await review()).every(entry=>entry.skip)&&(await review()).some(entry=>entry.quick),'the review finds them by quick match');
+    await h.until('quick matches in the review',"document.querySelector('[data-testid=review-quick-matched]')?.textContent.includes('not read in full')");await h.shot('quick-match-review');
+    await h.action({type:'discardReview'});
+    const run=async()=>{const before=new Set((await h.state()).jobs.map(job=>job.id));await h.action({type:'start',sourceId:'fixture:1'});
+     await h.waitFor('import',async()=>(await h.state()).jobs.some(job=>!before.has(job.id)&&ended(job.phase)),{timeoutMs:60000});
+     const job=(await h.state()).jobs.find(item=>!before.has(item.id))!;assert.equal(job.phase,'complete',JSON.stringify(job.errors));assert.ok(job.importResult?.quick,JSON.stringify(job.importResult));return job;};
+    await run();
+    // Nothing is left to copy now: everything was found in the backup, and the quick matches are named.
+    const job=await run(),quick=job.importResult!.quick!;
+    assert.equal(job.alreadyImported,true);assert.match(english(job.detail),new RegExp(`were found in the backup · ${quick} matched by name, size and ends, not read in full`));assert.doesNotMatch(english(job.detail),/verified/);
+    await h.until('the card names them',`document.querySelector('article[data-source-id="fixture:1"] [data-testid=quick-matched]')?.textContent==='${quick} not read in full'`);
+    assert.equal(await h.js<boolean>("/verified/i.test(document.querySelector('article[data-source-id=\"fixture:1\"]').textContent)"),false,'the card claims no verification');
+    await h.shot('quick-match-card');
+   });
+  }finally{for(const file of [...photos.map(photo=>photo.file),...copies])await fs.rm(file,{force:true});}
  }},
 ];

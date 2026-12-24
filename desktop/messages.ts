@@ -60,7 +60,7 @@ export const backendMessages={
  'job.destinationLabel':{en:'Destination {index} of {count}','zh-Hans':'目标 {index}/{count}','zh-Hant':'目的地 {index}/{count}',ja:'保存先 {index}/{count}'},
  'job.destinationFile':{en:'Destination {index} of {count}: {file}','zh-Hans':'目标 {index}/{count}：{file}','zh-Hant':'目的地 {index}/{count}：{file}',ja:'保存先 {index}/{count}：{file}'},
  'job.revalidating':{en:'Revalidating reviewed paths','zh-Hans':'正在重新验证已审核的路径','zh-Hant':'正在重新驗證已審核的路徑',ja:'確認済みのパスを再検証中'},
- // {skipped}: files already verified in the backup and not copied again; {copied} files were copied (and, with verification on, verified: job.copiedVerified).
+ // {skipped}: files already in the backup and not copied again (those quick match accepted are counted apart: job.quickMatched); {copied} files were copied (and, with verification on, verified: job.copiedVerified).
  'job.copied':{en:'{copied} copied · {skipped} already in the backup','zh-Hans':'已复制 {copied} 个 · {skipped} 个已在备份中','zh-Hant':'已複製 {copied} 個 · {skipped} 個已在備份中',ja:'{copied} 件コピー · {skipped} 件はバックアップ済み'},
  'job.copiedVerified':{en:'{copied} copied and verified · {skipped} already in the backup','zh-Hans':'已复制并校验 {copied} 个 · {skipped} 个已在备份中','zh-Hant':'已複製並驗證 {copied} 個 · {skipped} 個已在備份中',ja:'{copied} 件コピー・検証済み · {skipped} 件はバックアップ済み'},
  'job.skippedErrors':{en:'{count} skipped with errors','zh-Hans':'{count} 个因错误跳过','zh-Hant':'{count} 個因錯誤略過',ja:'エラーで {count} 件スキップ'},
@@ -68,6 +68,9 @@ export const backendMessages={
  'job.mirrorIncomplete':{en:'Mirror incomplete; originals retained','zh-Hans':'镜像未完成；原文件已保留','zh-Hant':'鏡像未完成；原始檔案已保留',ja:'ミラーは未完了です。元のファイルは保持されています'},
  'job.mirrorVerified':{en:'Both destinations verified','zh-Hans':'两个目标均已验证','zh-Hant':'兩個目的地均已驗證',ja:'両方の保存先を検証済み'},
  'job.alreadyImported':{en:'Already imported · all {count} files are in the backup and verified','zh-Hans':'已导入 · 全部 {count} 个文件均已在备份中并通过验证','zh-Hant':'已匯入 · 全部 {count} 個檔案均已在備份中並通過驗證',ja:'読み込み済み · {count} ファイルすべてがバックアップにあり検証済みです'},
+ // Every file was found in the backup, but some only by quick match (job.quickMatched follows): never worded as verified.
+ 'job.alreadyFound':{en:'Already imported · all {count} files were found in the backup','zh-Hans':'已导入 · 全部 {count} 个文件均已在备份中找到','zh-Hant':'已匯入 · 全部 {count} 個檔案均已在備份中找到',ja:'読み込み済み · {count} ファイルすべてがバックアップで見つかりました'},
+ 'job.quickMatched':{en:'{count} matched by name, size and ends, not read in full','zh-Hans':'{count} 个仅按名称、大小和首尾内容匹配，未完整读取','zh-Hant':'{count} 個僅按名稱、大小和首尾內容比對，未完整讀取',ja:'{count} 件は名前・サイズ・先頭と末尾のみで照合（全体は未読み込み）'},
  'job.moved':{en:'{count} moved','zh-Hans':'已移动 {count} 个','zh-Hant':'已移動 {count} 個',ja:'{count} 件移動'},
  'job.retained':{en:'{count} originals kept for undo ({size})','zh-Hans':'保留 {count} 个原文件以便撤销（{size}）','zh-Hant':'保留 {count} 個原始檔案以便復原（{size}）',ja:'取り消し用に元のファイル {count} 件を保持（{size}）'},
  'job.problemsCollected':{en:'{count} problem files collected into Broken files','zh-Hans':'已将 {count} 个问题文件收集到“Broken files”','zh-Hant':'已將 {count} 個問題檔案收集到「Broken files」',ja:'問題のあるファイル {count} 件を「Broken files」に集めました'},
@@ -123,6 +126,7 @@ export const backendMessages={
  'history.ejected':{en:'Ejected {name}','zh-Hans':'已推出 {name}','zh-Hant':'已退出 {name}',ja:'{name} を取り出しました'},
  'history.autoEjected':{en:'Ejected {name} automatically after a clean import','zh-Hans':'导入顺利完成后已自动推出 {name}','zh-Hant':'匯入順利完成後已自動退出 {name}',ja:'インポートが問題なく完了したため {name} を自動で取り出しました'},
  'history.autoEjectFailed':{en:'Could not eject {name} automatically: {error}','zh-Hans':'无法自动推出 {name}：{error}','zh-Hant':'無法自動退出 {name}：{error}',ja:'{name} を自動で取り出せませんでした：{error}'},
+ 'history.autoEjectQuick':{en:'{name} was not ejected: Quick match found {count} files in the backup without reading them in full. To have them read and verified, turn off Quick match in Settings and import again.','zh-Hans':'未推出 {name}：快速匹配在备份中找到了 {count} 个文件，但未完整读取。如需完整读取并验证，请在设置中关闭“快速匹配”，然后重新导入。','zh-Hant':'未退出 {name}：快速比對在備份中找到了 {count} 個檔案，但未完整讀取。如需完整讀取並驗證，請在設定中關閉「快速比對」，然後重新匯入。',ja:'{name} は取り出されませんでした：クイック照合でバックアップ内に {count} 件のファイルが見つかりましたが、全体は読み込んでいません。全体を読み込んで検証するには、設定で「クイック照合」をオフにして、もう一度インポートしてください。'},
  'history.autoEjectSkipped':{en:'{name} was not ejected: it is still in use or could not be released. Do not remove it until it is ejected.','zh-Hans':'未推出 {name}：它仍在使用中或无法释放。在推出之前请勿拔出。','zh-Hant':'未退出 {name}：它仍在使用中或無法釋放。在退出之前請勿拔除。',ja:'{name} は取り出されませんでした：使用中か、解放できませんでした。取り出すまで外さないでください。'},
  'history.folderRemoved':{en:'Removed {name} from the app; the folder and its files are untouched','zh-Hans':'已将 {name} 从应用中移除；文件夹及其文件保持不变','zh-Hant':'已將 {name} 從 App 中移除；資料夾及其檔案保持不變',ja:'{name} をアプリから削除しました。フォルダーとファイルはそのままです'},
  'history.ejectDone':{en:'Finished sources: {ejected} ejected · {removed} removed · {skipped} skipped · {failed} failed','zh-Hans':'已完成的来源：已推出 {ejected} · 已移除 {removed} · 已跳过 {skipped} · 失败 {failed}','zh-Hant':'已完成的來源：已退出 {ejected} · 已移除 {removed} · 已略過 {skipped} · 失敗 {failed}',ja:'完了したソース：取り出し {ejected} · 削除 {removed} · スキップ {skipped} · 失敗 {failed}'},

@@ -85,7 +85,7 @@ test('an import whose files all failed shows its result on the card, as History 
   }
 });
 
-test('an import that ended with errors after some copies shows how many were verified', async () => {
+test('an import that ended with errors after some copies shows how many are in the backup', async () => {
   const { cardFraction } = await import('../renderer/progress');
   const job = verifiedError({ progress: { phase: 'verifying', completed: 43, total: 43, bytes: 0, totalBytes: 1e9, speed: 0, file: '' }, importResult: { copied: 30, skipped: 3, planned: 43, errors: 10 } });
   assert.equal(cardFraction(job), 33 / 43);
@@ -97,4 +97,44 @@ test('an import that ended with errors after some copies shows how many were ver
   const leftovers = verifiedError({ importResult: { copied: 43539, skipped: 0, planned: 43539, errors: 1 } });
   assert.equal(cardFraction(leftovers), 1);
   assert.match(await desk([leftovers]), /100%/);
+});
+
+test('an import with quick matches says how many files were not read in full, never that it is verified', async () => {
+  const progress = { phase: 'verifying' as const, completed: 30, total: 43, bytes: 0, totalBytes: 1e9, speed: 0, file: '' };
+  const mixed = { progress, importResult: { copied: 30, skipped: 13, quick: 13, planned: 43, errors: 0 } };
+  const page = await desk([verifiedError({ ...mixed, phase: 'complete', errors: [] })]);
+  assert.match(page, /30 copied · 13 already in the backup/);
+  assert.match(page, /data-testid="quick-matched">13 not read in full</);
+  assert.doesNotMatch(page, />Verified<|files verified/);
+  assert.match(page, />100%</);
+  // The same import with every file compared by checksum is verified, as before.
+  assert.match(await desk([verifiedError({ ...mixed, phase: 'complete', errors: [], importResult: { copied: 30, skipped: 13, planned: 43, errors: 0 } })]), />Verified</);
+  // Ended with errors: the files not read in full are named too.
+  const failed = await desk([verifiedError({ ...mixed, importResult: { copied: 30, skipped: 3, quick: 3, planned: 43, errors: 10 } })]);
+  assert.match(failed, /30 copied · 3 already in the backup/);
+  assert.match(failed, />3 not read in full</);
+  assert.match(failed, /10 errors/);
+});
+
+test('the Verifying step is not ticked when nothing was copied and quick match took files', async () => {
+  const { sourceStepStates } = await import('../renderer/RootApp');
+  const states = (importResult: { copied: number; skipped: number; quick?: number }) => sourceStepStates(verifiedError({ phase: 'complete', errors: [], importResult: { ...importResult, planned: importResult.copied + importResult.skipped, errors: 0 } }), undefined, false, false);
+  assert.deepEqual(states({ copied: 0, skipped: 5, quick: 5 }), ['done', 'done', 'skipped']);
+  assert.deepEqual(states({ copied: 0, skipped: 5, quick: 4 }), ['done', 'done', 'skipped'], 'one was read in full as a spot check');
+  assert.deepEqual(states({ copied: 2, skipped: 3, quick: 3 }), ['done', 'done', 'done'], 'the two copies were verified');
+  assert.deepEqual(states({ copied: 0, skipped: 5 }), ['done', 'done', 'done']);
+});
+
+test('the review sets apart files that quick match took without reading them in full', async () => {
+  const { ReviewPanel } = await import('../renderer/RootApp');
+  const entry = (id: string, over: object) => ({ id, source: `/Volumes/CARD/${id}.JPG`, destination: `/b/${id}.JPG`, size: 1e6, kind: 'Photo' as const, family: id, skip: true, ...over });
+  const review = { id: 'r', source: card, backup: false, kind: 'import' as const, plans: [{ source: card.path, root: '/b', rootIdentity: '', entries: [entry('A', { quick: true }), entry('B', { digest: 'a'.repeat(64) }), entry('C', { skip: false })] }] };
+  const page = render(createElement(ReviewPanel, { state: { preferences, sources: [card], jobs: [], history: [], platform: 'darwin', review } as unknown as AppState, act: () => {}, inspect: () => {} }));
+  assert.match(page, />1 copies to write</);
+  assert.match(page, />1 already verified</);
+  assert.match(page, />1 matched, not read in full</);
+  const row = (name: string) => page.match(new RegExp(`<tr>(?:(?!</tr>).)*/Volumes/CARD/${name}.*?</tr>`))![0];
+  assert.match(row('A'), /Keep matched/); assert.match(row('A'), />Not read in full</); assert.doesNotMatch(row('A'), /erified|Computed during copy/);
+  assert.match(row('B'), /Keep verified/); assert.match(row('B'), />aaaaaaaaaaaa…</);
+  assert.match(row('C'), />Computed during copy</);
 });

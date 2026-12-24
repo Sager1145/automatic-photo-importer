@@ -6,7 +6,7 @@ import { createElement, Fragment } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createTranslator, formatBytes, formatNumber, I18nProvider, languages, localeNames, translationCatalogs, useTranslation } from '../renderer/i18n';
 import type {AppState, Inventory, Job, SourceCameraInfo} from '../shared';
-import { message, text, toMessage } from '../messages';
+import { formatMessage, joined, message, text, toMessage } from '../messages';
 import { ErrorLog, gatherErrors } from '../error-log';
 import { gated } from './gated';
 import {withFigures} from '../core/inventory';
@@ -491,6 +491,13 @@ test('a card with nothing new finishes as Already imported, and a backup inside 
     const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: { preferences: { ...preferences, language }, sources: [source], jobs: [job], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
     assert.ok(markup.includes(t('Already imported')) && markup.includes('data-testid="already-imported"') && markup.includes('aria-valuenow="100"'), `${language}: calm completed state`);
     assert.ok(markup.includes(t('All {count} files are in the backup and verified', { count: 12 })));
+    // Taken by quick match, never read in full: its counts show instead, and nothing calls it verified.
+    const quick: Job = { ...job, importResult: { copied: 0, skipped: 12, quick: 5, planned: 12, errors: 0 }, detail: joined(message('job.alreadyFound', { count: 12 }), message('job.quickMatched', { count: 5 })) };
+    const matched = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: { preferences: { ...preferences, language }, sources: [source], jobs: [quick], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
+    assert.ok(matched.includes(t('Complete')) && matched.includes('aria-valuenow="100"') && matched.includes(t('{copied} copied · {skipped} already in the backup', { copied: 0, skipped: 12 })), `${language}: finished, with its counts`);
+    assert.ok(matched.includes(t('{count} not read in full', { count: 5 })), `${language}: quick matches named`);
+    assert.ok(matched.includes(formatMessage(message('job.quickMatched', { count: 5 }), language)), `${language}: the details say how they were matched`);
+    for (const claim of [t('All {count} files are in the backup and verified', { count: 12 }), `>${t('Verified')}<`, formatMessage(message('job.alreadyImported', { count: 12 }), language)]) assert.ok(!matched.includes(claim), `${language}: ${claim}`);
     assert.ok(markup.includes(t("The backup folder {folder} isn't scanned as a source", { folder: 'photobackup' }).replaceAll("'", '&#x27;')), `${language}: backup exclusion note`);
   }
   const other = renderToStaticMarkup(createElement(I18nProvider, { ...defaultPreferences, language:'en', children: createElement(ImportDesk, { state: { preferences: { ...preferences, destinations: ['/Volumes/A0060/photobackup'] }, sources: [source], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));

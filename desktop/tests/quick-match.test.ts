@@ -5,6 +5,7 @@ import path from 'node:path';
 import os from 'node:os';
 import {plan,execute,configureOrganizationRecovery,edgesAgree,sameCapture,type FileOutcome} from '../core';
 import {dropDestinationIndexes} from '../core/destination-index';
+import {executeDestinations} from '../core/destinations';
 import type {DuplicateExif,Metadata} from '../shared';
 
 configureOrganizationRecovery('quick-match-fixture-host-authentication-secret-32bytes');
@@ -34,6 +35,7 @@ test('a file already in the backup with the same name, size, capture EXIF and en
  const outcomes:FileOutcome[]=[];
  const result=await execute(plans[0]!,undefined,undefined,{onFileOutcome:outcome=>outcomes.push(outcome)});
  assert.deepEqual(result.errors,[]);assert.equal(result.copied,0);assert.equal(result.skipped,1);
+ assert.equal(result.quick,1,'counted apart, so the import is never called verified');
  // Never reported as content-verified: nothing downstream may treat it as proven (deleting originals, remembered checksums).
  assert.deepEqual(outcomes,[]);
 });
@@ -44,6 +46,8 @@ test('quick match off compares by SHA-256 as before',async t=>{
  const {plans}=await plan(f.source,[f.root],{...base,quickMatch:false},metadataWith());
  const [entry]=plans[0]!.entries;
  assert.equal(entry!.skip,true);assert.equal(entry!.quick,undefined);assert.ok(entry!.digest);
+ const result=await execute(plans[0]!);
+ assert.equal(result.skipped,1);assert.equal(result.quick,undefined,'read in full: nothing to set apart');
 });
 
 test('a difference only in the middle passes quick match, and a spot check catches it',async t=>{
@@ -90,6 +94,30 @@ test('the copy checks a quick match again and retries the family when the backup
  assert.equal(result.copied,0);assert.equal(result.skipped,0);
  assert.equal(result.errors.length,1);assert.match(result.errors[0]!,/retry/);
  assert.deepEqual(await fs.readFile(backup),changed,'nothing was written over the backup file');
+});
+
+/** Runs the plans as the app does, over every destination. */
+const run=(plans:Parameters<typeof executeDestinations>[0])=>executeDestinations(plans,{signal:new AbortController().signal,reorganize:false,verify:true,validate:async()=>{},progress:()=>{},settled:()=>{}});
+test('a damaged backup copy that quick match accepts is counted apart, beside files copied or read in full, at every destination',async t=>{
+ const f=await fixture(t),second=path.join(path.dirname(f.root),'backup-2');await fs.mkdir(second);
+ const data=bytes(12),damaged=Buffer.from(data);damaged.fill(0,140*1024,160*1024);
+ const small=bytes(13,64*1024);
+ await f.put(path.join(f.source,'A.JPG'),data);await f.put(path.join(f.source,'B.JPG'),bytes(14));await f.put(path.join(f.source,'C.JPG'),small);
+ for(const root of [f.root,second]){await f.put(path.join(root,'2024/202402/Sony A7/A.JPG'),damaged);await f.put(path.join(root,'2024/202402/Sony A7/C.JPG'),small);}
+ const {plans}=await plan(f.source,[f.root,second],base,metadataWith());
+ const result=await run(plans);
+ assert.deepEqual(result.errors,[]);
+ assert.deepEqual({copied:result.copied,skipped:result.skipped,quick:result.quick},{copied:2,skipped:4,quick:2},'B copied twice, C read in full twice, A only matched twice');
+});
+
+test('importing once with quick match off settles it: the files are read in full, and later imports know their checksums',async t=>{
+ const f=await fixture(t),data=bytes(15);
+ await f.put(path.join(f.source,'A.JPG'),data);await f.put(f.filed('A.JPG'),data);
+ const imported=async(quickMatch:boolean)=>{const {plans}=await plan(f.source,[f.root],{...base,quickMatch},metadataWith());return (await run(plans)).quick;};
+ assert.equal(await imported(true),1);
+ assert.equal(await imported(true),1,'a quick match proves nothing for the next import');
+ assert.equal(await imported(false),undefined);
+ assert.equal(await imported(true),undefined,'compared with the checksum read before');
 });
 
 test('edgesAgree and sameCapture decide only what they can',async t=>{
