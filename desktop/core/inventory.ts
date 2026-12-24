@@ -6,7 +6,8 @@ import { finderAliasFile, knownSystemFile } from './known-files';
 import { formatFolder, mediaKindForPath } from '../media-formats';
 import { isOldReceiptName } from './legacy-names';
 import { noteOldReceipt } from './old-records';
-import { beneath, checkAbort, contained, directory, pathKey } from './paths';
+import { beneath, checkAbort, contained, directory, maybeLstat, pathKey } from './paths';
+import { FileIdentity, type Looked } from './file-identity';
 import { validateRelative } from '../folder-template';
 // Listed sources (a USB camera) read through the same calls as a card; see source-fs.
 const fs=sourceAware(nodeFs);
@@ -110,14 +111,18 @@ export async function inventory(source:string,options:{backup?:boolean;unknownRu
     for(const file of options.reuse.files) remembered.get(parent(file.relative))?.files.push(file);
   }
   const add=(file:string,size:number)=>{files.push({path:file,relative:path.relative(root,file),size,kind:mediaKindForPath(file),included:false});listedBytes+=size;report();};
-  // Folders never listed, such as a backup folder inside the chosen source.
+  // Folders never listed, such as a backup folder inside the chosen source: by path, and as themselves where the source
+  // reaches one by another path (a second share of the same NAS folder, a bind mount).
+  const identity=new FileIdentity(),excludedFolders:Looked[]=[];
+  for(const folder of options.exclude??[]) {const stat=await maybeLstat(folder);if(stat?.isDirectory())excludedFolders.push({path:folder,stat});}
   const excluded=new Set((options.exclude??[]).map(folder=>pathKey(path.resolve(folder)))),excludedNames=new Set((options.excludeNames??[]).map(pathKey));
   async function walk(folder:string,isRoot=false):Promise<void> {
     checkAbort(signal);
     if(excluded.has(pathKey(folder)))return;
     await contained(path.join(folder,'.inventory-path-check'),root);
     // Taken before listing: an entry added meanwhile changes it and forces a new listing later.
-    const relative=path.relative(root,folder),key=folderKey(await fs.lstat(folder,{bigint:true})),known=remembered.get(relative);
+    const stat=await fs.lstat(folder,{bigint:true}),relative=path.relative(root,folder),key=folderKey(stat),known=remembered.get(relative);
+    for(const other of excludedFolders)if(await identity.sameFolder({path:folder,stat},other))return;
     const reuse=async(names:string[])=>{
       listedFolders.push({relative,key,names});
       // Same name order as a fresh listing.

@@ -9,12 +9,13 @@ import { BROKEN_FOLDERS, OTHER_FOLDERS, distinctName, nameDate, otherFilesRoot }
 import { noMetadataFolderName } from '../no-metadata';
 import { listingEstimate, type ListingHint } from '../listing-estimate';
 import { inventory, extension, stem, rules, type RuleDefaults } from './inventory';
+import { FileIdentity } from './file-identity';
 import { destinationIndex, flushIndex, full, provable, type DestinationIndex, type Digests } from './destination-index';
 import {applyFileTimestamps} from '../platform/file-timestamps';
 import { destinationParts } from './allocation';
 export { otherFilesRoot } from './other-files';
 import { CONFLICTS_FOLDER, DEFAULT_EDITED_FOLDER, dateFromFolders, datePath, portablePath } from '../folder-template';
-import { beneath, within, linkRefused, directCapable, dirtyFolder, flushFolders, checkAbort, code, contained, digest, directory, identity, isAbort, makeParent, pathKey, readdirIfPresent, regularHandle, rootUnchanged, sameBirth, sameFileIgnoringCtime, sameStat, statKey, syncDirectory, syncParents, syncFile , unlinkEntry } from './paths';
+import { beneath, within, linkRefused, directCapable, dirtyFolder, flushFolders, checkAbort, code, contained, digest, directory, identity, isAbort, makeParent, maybeLstat, pathKey, readdirIfPresent, regularHandle, rootUnchanged, sameBirth, sameFileIgnoringCtime, sameStat, statKey, syncDirectory, syncParents, syncFile , unlinkEntry } from './paths';
 export { inventory } from './inventory';
 import { mapPool, streams, CHECK_CONCURRENCY } from './devices';
 import { hasher } from './hasher';
@@ -330,7 +331,12 @@ async function planOnce(source:string,roots:string[],request:Request,metadata:(f
   const defaults:RuleDefaults=options.reorganize?{fallback:'skip',builtins:false}:{fallback:options.unknownDefault??'skip',builtins:true};
   const videoRoots=!options.backup&&options.layout==='video-root'?options.videoRoots:undefined;
   if(!options.backup&&options.layout==='video-root'&&videoRoots?.length!==roots.length)throw new MessageError('error.videoFolderMissing');
-  const sourceIdentity=await identity(sourceRoot),excludedRoots:string[]=[];
+  const sourceIdentity=await identity(sourceRoot),excludedRoots:string[]=[],sameFiles=new FileIdentity();
+  /** One folder reached by two paths: a path comparison does not see it. */
+  const sameFolder=async(first:string,second:string)=>{
+    const [a,b]=await Promise.all([maybeLstat(first),maybeLstat(second)]);
+    return !!a&&!!b&&sameFiles.sameFolder({path:first,stat:a},{path:second,stat:b});
+  };
   type Root={root:string;identity:string};
   const destinations:(Root&{videos?:Root})[]=[];
   // Each backup folder (and the video one beside it) is checked against the source alike.
@@ -338,9 +344,9 @@ async function planOnce(source:string,roots:string[],request:Request,metadata:(f
     const destinationRoot=await directory(root);
     if(options.reorganize) {
       if((sourceRoot!==destinationRoot && !beneath(destinationRoot,sourceRoot)) || (await fs.lstat(sourceRoot,{bigint:true})).dev!==(await fs.lstat(destinationRoot,{bigint:true})).dev) throw new Error('Reorganization requires the same library or a base folder beneath it on the same filesystem.');
-    } else if(sourceRoot===destinationRoot || beneath(sourceRoot,destinationRoot)) throw new MessageError('error.alreadyInBackup',{source:sourceRoot,root:destinationRoot});
-    // A backup folder inside the chosen source is left out of it, so the backup is never copied into itself.
-    else if(beneath(destinationRoot,sourceRoot)) excludedRoots.push(destinationRoot);
+    } else if(sourceRoot===destinationRoot || beneath(sourceRoot,destinationRoot) || await sameFolder(sourceRoot,destinationRoot)) throw new MessageError('error.alreadyInBackup',{source:sourceRoot,root:destinationRoot});
+    // A backup folder inside the chosen source, by whatever path, is left out of it, so the backup is never copied into itself.
+    else excludedRoots.push(destinationRoot);
     return {root:destinationRoot,identity:await identity(destinationRoot)};
   }
   for(const [position,root] of roots.entries()){
@@ -352,7 +358,7 @@ async function planOnce(source:string,roots:string[],request:Request,metadata:(f
   // Each destination's other-files folder (other-files.ts): beside its photo folder, or inside it at the top of a drive.
   // It is made only when a file goes there, and never listed as part of the library or of a source holding it.
   const otherPaths=folderRules?await Promise.all(destinations.map(destination=>otherFilesRoot(destination.root))):[];
-  for(const other of otherPaths) if(beneath(other,sourceRoot)) excludedRoots.push(other);
+  for(const other of otherPaths) if(!options.reorganize||beneath(other,sourceRoot)) excludedRoots.push(other);
   const unknownMode:NoMetadataHandling=options.backup?'fileDate':options.noMetadata??'fileDate',unknownFolder=unknownMode==='folder'?noMetadataFolderName(options.noMetadataFolder,[options.editedFolder??DEFAULT_EDITED_FOLDER]):options.noMetadataFolder??UNKNOWN_FILES_FOLDER;
   if(folderRules) {folder({fields:{}},new Date(0),undefined,folderRules);folder({fields:{}},new Date(0),{video:true,format:'MOV'},folderRules);}
   // Everything in a library that is not a camera photo or video belongs in its other-files folder, so an organization takes
@@ -895,6 +901,12 @@ async function planOnce(source:string,roots:string[],request:Request,metadata:(f
       plans.push(transfer);
     }
     if(destinations.length<2) break;
+  }
+  // A source folder that is a folder of the backup, reached by another path, holds the backup's own files, not other copies of them.
+  if(!options.reorganize&&!isListedPath(sourceRoot)) {
+    const pairs=new Map<string,{from:string;to:string;root:string}>();
+    for(const part of plans.flatMap(destinationParts)) for(const entry of part.entries) if(entry.skip) {const from=path.dirname(entry.source),to=path.dirname(entry.destination);pairs.set(`${from}\0${to}`,{from,to,root:part.root});}
+    for(const {from,to,root} of pairs.values()) {checkAbort(signal);if(await sameFolder(from,to)) throw new MessageError('error.alreadyInBackup',{source:from,root});}
   }
   // A file that failed for one destination is left out of every destination, so each holds the same files.
   if(failures.size&&!options.reorganize)for(const transfer of plans.flatMap(destinationParts))transfer.entries=transfer.entries.filter(entry=>!failures.has(entry.source));
