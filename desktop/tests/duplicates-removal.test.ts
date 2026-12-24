@@ -11,6 +11,7 @@ import { identity } from '../core/paths';
 import { inEditedFolder } from '../folder-template';
 import { chooseKeeper, organizedPath, resolveGroups, summarize } from '../duplicate-rules';
 import type { DuplicateExif, DuplicateFile, DuplicateGroup, Metadata } from '../shared';
+import { exists } from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const exif = (patch: Partial<DuplicateExif> = {}): DuplicateExif => ({ date: '2024-05-06T07:08:09.12', camera: 'Nikon Z f', serial: '3000123', shutterCount: '1001', width: 6048, height: 4032, ...patch });
@@ -69,7 +70,6 @@ async function library(t: test.TestContext) {
   return path.join(base, 'library');
 }
 const write = async (root: string, relative: string, content: string) => { const target = path.join(root, relative); await fs.mkdir(path.dirname(target), { recursive: true }); await fs.writeFile(target, content); };
-const exists = (target: string) => fs.lstat(target).then(() => true, () => false);
 const scan = async (root: string, table: Record<string, DuplicateExif> = {}) => {
   await fs.mkdir(root, { recursive: true });
   return scanDuplicates(root, { metadata: async (target): Promise<Metadata> => { const found = table[path.basename(target)]; return { fields: {}, ...(found ? { camera: found.camera, date: found.date, fingerprint: found } : {}) }; }, index: await destinationIndex(await fs.realpath(root), await identity(root)) });

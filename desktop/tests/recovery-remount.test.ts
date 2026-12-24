@@ -5,10 +5,11 @@ import path from 'node:path';
 import os from 'node:os';
 import * as core from '../core/index';
 import {journalLines,organizeAs,resealJournalLine} from './fixtures/records';
+import {planOptions} from './fixtures/plans';
 
 const secret='fixture-only-host-recovery-secret-32bytes';
 core.configureOrganizationRecovery(secret);
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 
 /** What a journal looks like after the drive is mounted again: macOS gives the volume a new

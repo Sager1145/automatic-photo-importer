@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -8,9 +7,9 @@ import {EtaTracker,overviewEta,stampEstimates,type EtaInput,type EtaContext} fro
 import {PriorStore} from '../eta-priors';
 import {deleteOriginals} from '../core/originals';
 import type {AppState,Job} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/b'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({destinations:['/b']});
 const card={id:'card',name:'Card',path:'/Volumes/CARD',transport:'storage' as const,selected:true,total:128e9,free:40e9};
 const context:EtaContext={kind:'import',destinations:1,verify:true};
 const drives={source:{id:'SRC-UUID',transport:'storage',fsType:'exfat',external:true},destinations:[{id:'DST-UUID',transport:'storage',fsType:'exfat',external:true}]};
@@ -49,7 +48,7 @@ test('the job estimate is withheld while the job is new, and the step estimate u
 
 test('an unknown total gives no estimate, only a rate',()=>{
  const tracker=new EtaTracker(),source={...card,total:undefined,free:undefined};
- const job:AppState={preferences,sources:[source],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),scanProgress:{card:{files:0,bytes:0}}};
+ const job:AppState=appState({preferences,sources:[source],scanProgress:{card:{files:0,bytes:0}}});
  for(let t=0;t<=8;t++){job.scanProgress!.card={files:t*100,bytes:t*1e8};stampEstimates(job,tracker,t*1000);}
  assert.equal(job.scanProgress!.card!.eta,undefined);
  assert.ok(job.scanProgress!.card!.fileRate!>0);
@@ -57,7 +56,7 @@ test('an unknown total gives no estimate, only a rate',()=>{
 
 test('stopping removes the time left',()=>{
  const tracker=new EtaTracker(),running:Job={id:'j',source:card,phase:'copying',errors:[],backup:false,progress:{phase:'copying',completed:0,total:100,bytes:0,totalBytes:1e10,speed:0,file:''}};
- const state:AppState={preferences,sources:[card],jobs:[running],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()};
+ const state:AppState=appState({preferences,sources:[card],jobs:[running]});
  for(let t=0;t<=30;t++){running.progress={...running.progress!,completed:t,bytes:t*1e8};stampEstimates(state,tracker,t*1000);}
  assert.ok(running.eta!>0);assert.ok(running.progress!.eta!>0);
  running.stopping='stop';
@@ -81,7 +80,7 @@ test('delete originals reads the source and every backup copy, and gets a time l
  assert.equal(seen.at(-1)![0],10000*3,'(1 + 2 backups) times the size');
  assert.equal(seen.at(-1)![1],10000*3);
  const tracker=new EtaTracker(),done:Job={id:'j',source:card,phase:'complete',errors:[],backup:false,verifiedOriginals:4};
- const state:AppState={preferences,sources:[card],jobs:[done],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()};
+ const state:AppState=appState({preferences,sources:[card],jobs:[done]});
  tracker.plan('originals:j',{kind:'originals',backups:2});
  for(let s=0;s<=30;s++){done.deletingOriginals={completed:s,total:100,bytes:s*3e8,totalBytes:100*3e8};stampEstimates(state,tracker,s*1000);}
  assert.ok(done.deletingOriginals!.eta!>0,`eta ${done.deletingOriginals!.eta}`);
@@ -155,7 +154,7 @@ test('a direct copy to exFAT plans no verify step: the job percent and time left
  const tracker=new EtaTracker();
  tracker.plan('j',{kind:'import',verify:true,...drives,publish:tracker.predictPublish(drives.destinations),totals:{copying:{files:total-skipped,bytes:totalBytes},verifying:{files:total,bytes:totalBytes}}});
  const job:Job={id:'j',source:card,phase:'verifying',errors:[],backup:false,progress:{phase:'planning',step:'existing',completed:0,total,bytes:0,totalBytes:0,speed:0,file:''}};
- const state:AppState={preferences,sources:[card],jobs:[job],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()};
+ const state:AppState=appState({preferences,sources:[card],jobs:[job]});
  // Confirming the files already on the drive: about 4 s.
  for(let t=0;t<=4;t++){job.progress={...job.progress!,completed:Math.round(6287*t/4)};stampEstimates(state,tracker,t*1000);}
  // Copying, as logged every 5 s from 08:08:01.9 (completed files, bytes); the progress between them is interpolated each second.

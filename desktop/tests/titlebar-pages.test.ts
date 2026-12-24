@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement} from 'react';
@@ -7,11 +6,11 @@ import {I18nProvider} from '../renderer/i18n';
 import {ImportDashboard,Organization,SidebarSources,TitlebarControls} from '../renderer/RootApp';
 import type {AppState,Job,Language} from '../shared';
 import { gated } from './gated';
-import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const source={id:'card',name:'Untitled',path:'/Volumes/Untitled/photobackup',transport:'folder' as const,selected:true};
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A','/Volumes/B'],copyMode:'mirror',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
-const state=(extra:Partial<AppState>={}):AppState=>({preferences,sources:[source],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
+const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A','/Volumes/B'],copyMode:'mirror'});
+const state=(extra:Partial<AppState>={}):AppState=>appState({preferences,sources:[source],...extra});
 type Props=Parameters<typeof TitlebarControls>[0];
 const titlebar=(props:Partial<Props>,language:Language='en')=>renderToStaticMarkup(createElement(I18nProvider,{language,children:createElement(TitlebarControls,{state:state(),act:()=>{},errorCount:2,onErrors:()=>{},...props})}));
 const ids=(html:string)=>[...html.matchAll(/data-testid="([^"]+)"/g)].map(match=>match[1]);

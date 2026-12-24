@@ -4,6 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {plan} from '../core';
+import {planOptions} from './fixtures/plans';
 
 async function drive(t:test.TestContext){
  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'backup-exclusion-')));
@@ -11,7 +12,7 @@ async function drive(t:test.TestContext){
  const put=async(relative:string)=>{const file=path.join(base,relative);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,relative);return file;};
  return {base,root:path.join(base,'photobackup'),put};
 }
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async()=>({camera:'Camera',date:'2024-02-03T12:00:00',fields:{}});
 
 test('choosing the whole backup drive as a source leaves the backup folder out automatically',async t=>{

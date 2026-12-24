@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createElement,isValidElement} from 'react';
@@ -7,8 +6,9 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {createTranslator,I18nProvider,languages} from '../renderer/i18n';
 import {normalizePreferences} from '../preferences';
 import type {Action,AppState,Language} from '../shared';
+import { appState } from './fixtures/ui';
 
-const stateOf=(prefs:object={},extra:Partial<AppState>={}):AppState=>({preferences:normalizePreferences({destinations:['/backup/photobackup'],destinationIds:['a'],videoDestinations:['/backup/videobackup'],videoDestinationIds:['a'],...prefs}),sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),destinationStatus:[{path:'/backup/photobackup',available:true,volumeId:'a',total:2e12,free:1e12},{path:'/backup/videobackup',available:true,volumeId:'a',total:2e12,free:1e12}],...extra});
+const stateOf=(prefs:object={},extra:Partial<AppState>={}):AppState=>appState({preferences:normalizePreferences({destinations:['/backup/photobackup'],destinationIds:['a'],videoDestinations:['/backup/videobackup'],videoDestinationIds:['a'],...prefs}),destinationStatus:[{path:'/backup/photobackup',available:true,volumeId:'a',total:2e12,free:1e12},{path:'/backup/videobackup',available:true,volumeId:'a',total:2e12,free:1e12}],...extra});
 const html=(language:Language,child:ReactElement)=>renderToStaticMarkup(createElement(I18nProvider,{language,children:child}));
 function tree(component:(props:any)=>ReactElement,props:object):ReactNode{let out:ReactNode;const Probe=()=>{out=component(props);return null;};html('en',createElement(Probe));return out;}
 type Props={'data-testid'?:string;children?:ReactNode;onClick:()=>void;disabled?:boolean};

@@ -6,9 +6,10 @@ import os from 'node:os';
 import { plan, configureOrganizationRecovery } from '../core/index';
 import { sameStat, statKey } from '../core/paths';
 import type { Metadata } from '../shared';
+import { planOptions } from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{}};
+const options=planOptions({layout:'format' as const});
 const metadata=async():Promise<Metadata>=>({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 async function fixture(t:test.TestContext){
  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'exfat-empty-')));

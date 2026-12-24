@@ -11,9 +11,11 @@ import {sealedRecord} from './fixtures/records';
 import {stagePathFor,openReceiptsFor,receiptState,segmentsFor} from './fixtures/receipts';
 import {recordPartial,recordCreation,releaseCreations,findPartial,rebaseMount} from '../core/import-recovery';
 import type {Metadata} from '../shared';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 
 async function fixture(t:test.TestContext) {
@@ -66,7 +68,6 @@ test('cleanStage leaves a file with a different birth time in place and says its
   assert.equal(await fs.lstat(f.copy).then(()=>true,()=>false),false);
 });
 
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 /** The open receipts of the store `root` writes to. */
 const receipts=async(root:string)=>[...(await openReceiptsFor(root)).values()];
 

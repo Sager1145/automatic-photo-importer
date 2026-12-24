@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
@@ -7,8 +6,9 @@ import { SettingsPage, settingsCategories, type SettingsCategory } from '../rend
 import { I18nProvider } from '../renderer/i18n';
 import { defaultPreferences } from '../preferences';
 import type { AppState } from '../shared';
+import { appState } from './fixtures/ui';
 
-const state: AppState = {preferences: {...defaultPreferences, destinations: ['/backup']}, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions()};
+const state: AppState = appState({preferences: {...defaultPreferences, destinations: ['/backup']}});
 const render = (requestedCategory?: SettingsCategory, busy = false) => renderToStaticMarkup(createElement(I18nProvider, {language: 'en', children: createElement(SettingsPage, {state, act: () => {}, busy, requestedCategory})}));
 const panel = (markup: string, category: SettingsCategory) => markup.split(`data-testid="settings-panel-${category}"`)[1]?.split('role="tabpanel"')[0] ?? '';
 

@@ -8,10 +8,11 @@ import {applyConflictChoices,type ConflictWork} from '../core/name-conflicts';
 import {ConflictBook} from '../name-conflicts';
 import type {Metadata,PlanEntry,TransferPlan} from '../shared';
 import {fileSha,put,temporary} from './fixtures/edge';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const fixed=async():Promise<Metadata>=>({camera:'Fixture Cam',date:'2026-10-03T12:00:00',fields:{}});
-const base={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const base=planOptions();
 const folder=path.join('2026','202610','Fixture Cam');
 /** Bigger than the 64 KB a same-named pair is compared by first. */
 const big=(fill:string,tail='')=>Buffer.concat([Buffer.alloc(200*1024,fill),Buffer.from(tail)]);

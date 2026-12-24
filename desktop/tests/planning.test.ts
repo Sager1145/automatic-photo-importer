@@ -5,9 +5,10 @@ import path from 'node:path';
 import os from 'node:os';
 import {plan,execute} from '../core';
 import {configureOrganizationRecovery} from '../core/index';
+import {planOptions} from './fixtures/plans';
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 async function fixture(t:test.TestContext){
  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'photo-planning-')));
  t.after(()=>fs.rm(base,{recursive:true,force:true}));

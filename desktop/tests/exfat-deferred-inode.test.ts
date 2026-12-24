@@ -10,10 +10,11 @@ import { randomBytes } from 'node:crypto';
 import { plan, execute, configureOrganizationRecovery } from '../core/index';
 import type { Metadata } from '../shared';
 import { openReceiptsFor, stagingFor } from './fixtures/receipts';
+import { planOptions } from './fixtures/plans';
 
 const run=promisify(execFile);
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 const FILES=14,MEGABYTES=4;
 

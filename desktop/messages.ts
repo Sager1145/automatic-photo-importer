@@ -126,7 +126,6 @@ export const backendMessages={
  'history.autoEjectSkipped':{en:'{name} was not ejected: it is still in use or could not be released. Do not remove it until it is ejected.','zh-Hans':'未推出 {name}：它仍在使用中或无法释放。在推出之前请勿拔出。','zh-Hant':'未退出 {name}：它仍在使用中或無法釋放。在退出之前請勿拔除。',ja:'{name} は取り出されませんでした：使用中か、解放できませんでした。取り出すまで外さないでください。'},
  'history.folderRemoved':{en:'Removed {name} from the app; the folder and its files are untouched','zh-Hans':'已将 {name} 从应用中移除；文件夹及其文件保持不变','zh-Hant':'已將 {name} 從 App 中移除；資料夾及其檔案保持不變',ja:'{name} をアプリから削除しました。フォルダーとファイルはそのままです'},
  'history.ejectDone':{en:'Finished sources: {ejected} ejected · {removed} removed · {skipped} skipped · {failed} failed','zh-Hans':'已完成的来源：已推出 {ejected} · 已移除 {removed} · 已跳过 {skipped} · 失败 {failed}','zh-Hant':'已完成的來源：已退出 {ejected} · 已移除 {removed} · 已略過 {skipped} · 失敗 {failed}',ja:'完了したソース：取り出し {ejected} · 削除 {removed} · スキップ {skipped} · 失敗 {failed}'},
- 'error.busyBackupCheck':{en:'The app is busy. Try again when the current work finishes.','zh-Hans':'应用正忙。请在当前工作完成后再试。','zh-Hant':'應用程式忙碌中。請在目前工作完成後再試。',ja:'アプリは作業中です。現在の作業が終わってから、もう一度お試しください。'},
  'error.busyScan':{en:'Finish transfers or the current review before scanning.','zh-Hans':'请先完成传输或当前审核，然后再扫描。','zh-Hant':'請先完成傳輸或目前的審核，然後再掃描。',ja:'スキャンする前に、転送または現在の確認を完了してください。'},
  'blocked.organizeScan':{en:'Wait for the scan to finish before organizing.','zh-Hans':'请等扫描完成后再整理。','zh-Hant':'請等掃描完成後再整理。',ja:'スキャンが終わってから整理してください。'},
  'blocked.checkRunning':{en:'Another backup folder check is running.','zh-Hans':'另一个备份文件夹检查正在进行。','zh-Hant':'另一個備份資料夾檢查正在進行。',ja:'別のバックアップフォルダーの確認を実行中です。'},
@@ -140,7 +139,6 @@ export const backendMessages={
  'error.recoveryListStale':{en:'Refresh the organization recovery list first.','zh-Hans':'请先刷新整理恢复列表。','zh-Hant':'請先更新整理復原清單。',ja:'先に整理の復元一覧を更新してください。'},
  'error.organizationDestination':{en:'Choose the original organization destination again.','zh-Hans':'请重新选择原来的整理目标。','zh-Hant':'請重新選擇原本的整理目的地。',ja:'元の整理先をもう一度選択してください。'},
  'error.organizationRunning':{en:'Organization is already queued or running.','zh-Hans':'整理已在排队或正在进行。','zh-Hant':'整理已在佇列中或正在進行。',ja:'整理はすでに待機中か実行中です。'},
- 'error.backupFolderOutside':{en:'The backup folder must be inside the destination.','zh-Hans':'备份文件夹必须位于目标内。','zh-Hant':'備份資料夾必須位於目的地內。',ja:'バックアップフォルダーは保存先の中に置く必要があります。'},
  'error.chooseDestination':{en:'Choose a destination first.','zh-Hans':'请先选择目标。','zh-Hant':'請先選擇目的地。',ja:'先に保存先を選択してください。'},
  'error.chooseDestinations':{en:'Choose the required backup destinations first.','zh-Hans':'请先选择所需的备份目标。','zh-Hant':'請先選擇所需的備份目的地。',ja:'先に必要なバックアップ保存先を選択してください。'},
  'error.foldersOutside':{en:'Choose folders inside the selected destination.','zh-Hans':'请选择所选目标内的文件夹。','zh-Hant':'請選擇所選目的地內的資料夾。',ja:'選択した保存先の中にあるフォルダーを選んでください。'},
@@ -195,6 +193,8 @@ export type MessageParam=string|number|Message|Message[]|{bytes:number};
 export interface Message {key:MessageKey;params?:Record<string,MessageParam>;}
 
 export function message(key:MessageKey,params?:Record<string,MessageParam>):Message {return params?{key,params}:{key};}
+/** What any thrown value says. */
+export const errorText=(error:unknown):string=>error instanceof Error?error.message:String(error);
 export function text(value:string):Message {return {key:'text',params:{text:value}};}
 /** Parts of one detail line, joined with " · "; false, 0 and undefined parts are left out. */
 export function joined(...parts:(Message|false|0|undefined)[]):Message {return {key:'text',params:{text:parts.filter((part):part is Message=>!!part)}};}
@@ -225,7 +225,7 @@ function errnoOf(error:unknown):string|undefined{
 }
 export function toMessage(error:unknown):Message {
  if(error instanceof MessageError)return message(error.key,error.params);
- const result=text(error instanceof Error?error.message:String(error)),errno=errnoOf(error);
+ const result=text(errorText(error)),errno=errnoOf(error);
  return errno?{...result,params:{...result.params!,errno}}:result;
 }
 /** A message read from settings.json; earlier versions saved plain English strings. */

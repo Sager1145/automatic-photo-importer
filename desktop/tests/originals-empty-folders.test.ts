@@ -8,9 +8,9 @@ import { deleteOriginals, type VerifiedOriginal } from '../core/originals';
 import { createTranslator } from '../renderer/i18n';
 import { formatMessage, message } from '../messages';
 import { linkFolder } from './fixtures/os';
+import { exists } from './fixtures/files';
 
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const exists = (file: string) => fs.lstat(file).then(() => true, () => false);
 
 /** A source tree and a backup holding the same files; `names` are relative source paths. */
 async function fixture(t: test.TestContext, names: string[]) {

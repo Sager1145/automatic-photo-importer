@@ -11,12 +11,13 @@ import { listedBytes } from '../platform/metadata';
 import { cameraFiles, closeCameraBridge, listedFiles, prepareCamera } from '../platform/camera-bridge';
 import type { Metadata } from '../shared';
 import { ownTemporaryFolder } from './fixtures/os';
+import { planOptions } from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const fs = sourceAware(nodeFs);
 const sha = (data: Buffer) => createHash('sha256').update(data).digest('hex');
 const day = Date.parse('2026-10-25T10:00:00Z');
-const options = { backup: false as const, template: '{year}/{yyyymm}/{camera}', layout: 'flat' as const, unknownRules: {}, duplicates: true };
+const options = planOptions({duplicates:true});
 const metadata = async (): Promise<Metadata> => ({ fields: {}, camera: 'NIKON Z f', date: '2026-10-25T10:00:00' });
 const filed = (library: string, name: string) => path.join(library, '2026', '202610', 'NIKON Z f', name);
 

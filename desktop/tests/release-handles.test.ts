@@ -23,9 +23,10 @@ import {regularHandles} from '../core/paths';
 import {createReadStream} from 'node:fs';
 import {closeCameraBridge,prepareCamera} from '../platform/camera-bridge';
 import type {Metadata,Progress} from '../shared';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'ILCE-7M4',date:'2026-10-25T10:00:00',fields:{}});
 const bytes=(seed:number,size:number)=>{const data=Buffer.alloc(size);for(let i=0;i<size;i+=997)data[i]=(i+seed)%251;data[0]=seed;return data;};
 

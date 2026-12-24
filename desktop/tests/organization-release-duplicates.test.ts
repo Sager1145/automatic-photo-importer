@@ -5,9 +5,10 @@ import path from 'node:path';
 import os from 'node:os';
 import * as core from '../core/index';
 import {normalizePreferences} from '../preferences';
+import {planOptions} from './fixtures/plans';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 
 // A library where a stray copy of an already organized file sits in an old folder,

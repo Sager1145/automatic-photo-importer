@@ -1,4 +1,5 @@
 import type { DriveCameraRecord, Inventory, InventoryFile, Metadata, Source, SourceCameraInfo } from './shared';
+import {errorText} from './messages';
 
 type CameraHint = SourceCameraInfo['hints'][number];
 const vendors:Record<string,string> = {
@@ -86,7 +87,7 @@ export async function analyzeSourceCameras(
     try { metadata = await read(position); const error=Object.entries(metadata.fields).find(([key])=>key.split(':').at(-1)==='Error')?.[1]; if(error)throw new Error(String(error)); }
     catch (error) {
       if (signal?.aborted) break;
-      failures += 1; issues.push({path:file.path,message:error instanceof Error?error.message:String(error)});
+      failures += 1; issues.push({path:file.path,message:errorText(error)});
     }
     // The interpreter already rejects placeholder names and normalizes spacing.
     const name = metadata?.camera;

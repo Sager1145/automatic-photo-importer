@@ -13,7 +13,7 @@ import { I18nProvider, languages, translationCatalogs } from '../renderer/i18n';
 import { DriveFormats } from '../renderer/DriveFormats';
 import type { AppState, PlanEntry } from '../shared';
 import { defaultPreferences } from '../preferences';
-import { freshOrganizeOptions } from '../run-policy';
+import { appState } from './fixtures/ui';
 
 const entry = (name: string, size: number, skip = false): PlanEntry => ({ id: name, source: join(tmpdir(), 'card', 'PRIVATE', 'M4ROOT', 'CLIP', name), destination: name, size, kind: 'Videos', skip, family: name });
 const keyOf = (error: unknown) => error instanceof MessageError ? error.key : undefined;
@@ -65,8 +65,7 @@ test('every format a system cannot write lists an open-source option with a lice
 });
 
 test('Settings › Drive formats shows each drive with its format and access, and drivers only where this computer cannot write', () => {
-  const state: AppState = { preferences: defaultPreferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(),
-    driveFormats: [{ path: '/Volumes/A006', name: 'A006', fsType: 'exfat' }, { path: '/Volumes/WIN', name: 'WIN', fsType: 'ntfs', readOnly: true }, { path: '/', name: 'Macintosh HD', fsType: 'apfs', system: true }] };
+  const state: AppState = appState({preferences: defaultPreferences,driveFormats: [{ path: '/Volumes/A006', name: 'A006', fsType: 'exfat' }, { path: '/Volumes/WIN', name: 'WIN', fsType: 'ntfs', readOnly: true }, { path: '/', name: 'Macintosh HD', fsType: 'apfs', system: true }]});
   const html = renderToStaticMarkup(createElement(I18nProvider, { language: 'en', children: createElement(DriveFormats, { state, act: () => {} }) }));
   assert.match(html, /A006.*exFAT.*Reads and writes here/s);
   assert.match(html, /WIN.*NTFS.*Read only here/s);

@@ -3,7 +3,7 @@ import { Pause, Play, Square, Timer } from 'lucide-react';
 import type { Job, Progress } from '../shared';
 import { isRunning } from '../shared';
 import { DisplayHold, remainingBucket, remainingRange } from '../eta-format';
-import { createTranslator, useTranslation, formatNumber as numberIn, formatSpeed, speedUnit, type SpeedUnit } from './i18n';
+import { createTranslator, useTranslation, formatNumber as numberIn, formatSpeed, speedUnit, type SpeedUnit, type Translator } from './i18n';
 import { Button, Icon, type Dispatch } from './ui';
 
 /** The one progress layout every operation uses, and the reading of a job's progress it draws. */
@@ -13,7 +13,8 @@ export function truncateMiddle(value: string, max = 56): string {
   const keep = max - 1, head = Math.ceil(keep * .4), tail = keep - head;
   return `${value.slice(0, head)}…${value.slice(value.length - tail)}`;
 }
-/** The file a step is on, as the path relative to the source root, with its full path as the tooltip. */
+/** What a job that was told to pause or stop says until it has. */
+export const stoppingText = (job: Pick<Job, 'stopping'>, t: Translator) => job.stopping === 'pause' ? t("Pausing…") : t("Stopping…");
 /** The kinds of step a progress bar can show; each has one color (--step-<kind> in styles.css) everywhere it is drawn. */
 export type StepKind = 'scan' | 'read' | 'compare' | 'copy' | 'verify' | 'move' | 'tidy' | 'delete';
 export function stepKind(progress?: Pick<Progress, 'phase' | 'step' | 'renames'>): StepKind | undefined {
@@ -303,7 +304,7 @@ export function OrganizationProgress({ job, act, showFile = true }: { job: Job; 
   const { t, formatNumber, formatBytes } = useTranslation();
   const progress = job.progress, working = isRunning(job), queued = job.phase === 'queued', running = working || queued, paused = job.phase === 'stopped' && !!job.paused;
   const held = useHeld(), fraction = queued ? 0 : cardFraction(job);
-  const count = job.stopping ? (job.stopping === 'pause' ? t("Pausing…") : t("Stopping…")) : queued ? t("Queued") : !progress ? undefined : progressCount(progress, t, formatNumber, true, formatBytes);
+  const count = job.stopping ? stoppingText(job, t) : queued ? t("Queued") : !progress ? undefined : progressCount(progress, t, formatNumber, true, formatBytes);
   const actions = <>{act && running && <Button kind="quiet" icon={Pause} disabled={!!job.stopping} aria-label={t("Pause")} title={t("Pause")} onClick={() => act({ type: 'pause', sourceId: job.source.id })} />}{act && paused && <Button kind="quiet" icon={Play} aria-label={t("Resume")} title={t("Resume")} onClick={() => act({ type: 'continueOrganization', jobId: job.id })} />}{act && running && <Button kind="quiet" icon={Square} disabled={job.stopping === 'stop'} aria-label={t("Stop")} title={t("Stop")} onClick={() => act({ type: 'stop', jobId: job.id })} />}</>;
   return <div className="organization-progress" data-testid="organization-progress">
     <ProgressDisplay label={t("{name} copy progress", { name: job.source.name })} fraction={fraction} finished={jobFinished(job)} count={count}

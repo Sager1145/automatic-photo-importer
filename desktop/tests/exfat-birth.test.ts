@@ -13,10 +13,11 @@ import {recordPartial,findPartial} from '../core/import-recovery';
 import {stagePathFor,receiptOpen,receiptState,closeReceipt,leftoversFor} from './fixtures/receipts';
 import {sameBirth} from '../core/paths';
 import type {Metadata} from '../shared';
+import {planOptions} from './fixtures/plans';
 
 const run=promisify(execFile);
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=(date:string)=>async():Promise<Metadata>=>({camera:'Nikon Z f',date,fields:{}});
 const SECOND=1_000_000_000n;
 type Stat=import('node:fs').BigIntStats;

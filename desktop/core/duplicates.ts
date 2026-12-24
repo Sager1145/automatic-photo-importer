@@ -1,6 +1,5 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { BigIntStats } from 'node:fs';
 import type { DuplicateExif, DuplicateFile, DuplicateGroup, InventoryFile, MediaKind, Metadata, Progress } from '../shared';
 import { buildGroups, candidates } from '../duplicate-rules';
@@ -9,8 +8,8 @@ import { inventory } from './inventory';
 import { listingEstimate } from '../listing-estimate';
 import { DRIVE_BACKUPS } from './drive-backup';
 import { APP_DATA_FOLDER, LEGACY_RECOVERY_FOLDER, RECOVERY_FOLDER } from './legacy-names';
-import { PROBLEM_FILES_FOLDER } from '../shared';
-import { code, directory, isAbort, identity, isStatRecord, posixRelative, statKey, statRecord, syncDirectory, within, type StatRecord } from './paths';
+import { PROBLEM_FILES_FOLDER, countProgress } from '../shared';
+import { code, directory, isAbort, identity, isStatRecord, posixRelative, statKey, statRecord, within, type StatRecord } from './paths';
 import { loadRootRecord, RootRecordWriter, provablySame } from './destination-index';
 import { toMessage, type Message } from '../messages';
 import type { DestinationIndex } from './destination-index';
@@ -84,7 +83,7 @@ export function dropDuplicateStores():void {stores.clear();}
  * a hash is tried once; one whose hash cannot be read stays without one and is returned with its error. */
 export async function confirmCandidates(files:DuplicateFile[],hash:(file:DuplicateFile)=>Promise<string>,options:{signal?:AbortSignal;concurrency?:number;onProgress?:(progress:Progress)=>void}={}):Promise<{attempted:DuplicateFile[];failed:{file:DuplicateFile;error:unknown}[]}> {
   const todo=candidates(files).filter(item=>!item.sha256),failed:{file:DuplicateFile;error:unknown}[]=[];let done=0;
-  const report=(current='')=>options.onProgress?.({phase:'planning',step:'candidates',completed:done,total:todo.length,bytes:0,totalBytes:0,speed:0,file:current});
+  const report=(current='')=>options.onProgress?.(countProgress('planning','candidates',done,todo.length,current));
   if(todo.length) report();
   await mapPool(todo,options.concurrency??4,async item=>{
     try { item.sha256=await hash(item); } catch(error) { if(isAbort(error)) throw error; failed.push({file:item,error}); }

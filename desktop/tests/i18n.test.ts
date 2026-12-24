@@ -11,6 +11,7 @@ import { ErrorLog, gatherErrors } from '../error-log';
 import { gated } from './gated';
 import {withFigures} from '../core/inventory';
 import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
 // The Settings path examples pick a random camera and capture; 0 pins the first: NIKON Z 9, DSC_0001.NEF, DSC_0002.MOV.
 Math.random = () => 0;
 /** What main publishes: the log of every error, built from the state. */
@@ -104,7 +105,7 @@ test('edited-export folder settings localize the default and custom preview with
   const {SettingsPage}=await import('../renderer/RootApp');
   const labels=['Edited exports folder','编辑导出文件夹','編輯匯出資料夾','編集済み書き出しフォルダー'];
   for(const folder of [undefined,'finished'])for(const [index,language] of languages.entries()){
-    const state:AppState={preferences:{...defaultPreferences, language,appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A/photobackup'],copyMode:'single',template:'{camera}/{year}/{yyyymm}',mediaLayout:'flat',videoTemplate:'',unknownRules:{},...(folder===undefined?{}:{editedFolder:folder})},sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()};
+    const state:AppState=appState({preferences:uiPreferences({language,destinations:['/Volumes/A/photobackup'],template:'{camera}/{year}/{yyyymm}',...(folder===undefined?{}:{editedFolder:folder})})});
     const markup=renderToStaticMarkup(createElement(I18nProvider,{language,children:createElement(SettingsPage,{state,act:()=>{},busy:false})}));
     assert.ok(markup.includes(labels[index]));
     assert.ok(markup.includes(`placeholder="editied" value="${folder??'editied'}"`));
@@ -136,7 +137,7 @@ test('folder settings show the other-files folder beside the library and its fol
 test('organization shows the exact selected folder scope and retains an explicit whole-destination option', async () => {
   const { Organization, ReviewPanel } = await import('../renderer/RootApp');
   for (const language of languages) {
-    const state: AppState = { preferences: { ...defaultPreferences, language, appearance:'system', textScale:1.25, accent:'coral', automatic:true, parallel:2, destinations:['/Volumes/A006/photobackup'], copyMode:'single', template:'{year}/{yyyymm}/{camera}', mediaLayout:'flat',videoTemplate:'', unknownRules:{} }, sources:[], jobs:[], history:[], platform:'darwin',organizeOptions:freshOrganizeOptions(), organizationFolders:{'/Volumes/A006/photobackup':['2024','2025','2026']} };
+    const state: AppState = appState({preferences: uiPreferences({language,automatic:true,destinations:['/Volumes/A006/photobackup'],template:'{year}/{yyyymm}/{camera}'}),organizationFolders:{'/Volumes/A006/photobackup':['2024','2025','2026']}});
     const t = createTranslator(language);
     const render = () => renderToStaticMarkup(createElement(I18nProvider, {language, children:createElement(Organization, {state, act:()=>{}, busy:false})}));
     const selected = render();
@@ -182,7 +183,7 @@ test('unknown formats prompt is visible before opening rules and keeps imports a
 test('saved camera rules render as camera mode while custom folders and Ignore remain supported', async () => {
   const { SettingsPage } = await import('../renderer/RootApp');
   for (const language of languages) {
-    const state: AppState = { preferences: { ...defaultPreferences, language, appearance:'system', textScale:1.25, accent:'coral', automatic:true, parallel:2, destinations:[], copyMode:'single', template:'{year}/{yyyymm}/{camera}', mediaLayout:'flat',videoTemplate:'', unknownRules:{dat:{action:'camera'},pdf:'Documents',txt:null} }, sources:[], jobs:[], history:[], platform:'darwin',organizeOptions:freshOrganizeOptions() };
+    const state: AppState = appState({preferences: uiPreferences({language,automatic:true,destinations:[],template:'{year}/{yyyymm}/{camera}',unknownRules:{dat:{action:'camera'},pdf:'Documents',txt:null}})});
     const t = createTranslator(language);
     const markup = renderToStaticMarkup(createElement(I18nProvider, {language,children:createElement(SettingsPage,{state,act:()=>{},busy:false})}));
     assert.ok(markup.includes(`<span class="extension-name">.dat</span><span>${t('Copy to camera folders')}</span>`));
@@ -197,7 +198,7 @@ test('saved camera rules render as camera mode while custom folders and Ignore r
 
 test('global controls stay independent of pages and source error details are isolated in the errors panel', async () => {
   const {TitlebarControls, ImportDesk, ActivityPanel, collectErrors} = await import('../renderer/RootApp');
-  const state: AppState = {preferences:{...defaultPreferences, language:'en',appearance:'system',textScale:1.5,accent:'coral',automatic:true,parallel:2,destinations:['/backup'],copyMode:'single',template:'{year}/{yyyymm}/{camera}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}},sources:[{id:'one',name:'Card one',path:'/one',transport:'storage'},{id:'two',name:'Card two',path:'/two',transport:'storage'}],jobs:[{id:'failed',source:{id:'one',name:'Card one',path:'/one',transport:'storage'},phase:'error',detail:text('copy failure detail'),errors:[text('copy failure detail')],backup:false as const}],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),error:text('application failure detail'),sourceCameraInfo:{two:{status:'error',hints:[],models:[],checked:0,total:1,unknown:0,error:'camera failure detail'}},organizationRecovery:[{id:'r',root:'/backup',status:'pending',files:1,completed:0,error:'recovery failure detail'}]};
+  const state: AppState = appState({preferences:uiPreferences({textScale:1.5,automatic:true,destinations:['/backup'],template:'{year}/{yyyymm}/{camera}'}),sources:[{id:'one',name:'Card one',path:'/one',transport:'storage'},{id:'two',name:'Card two',path:'/two',transport:'storage'}],jobs:[{id:'failed',source:{id:'one',name:'Card one',path:'/one',transport:'storage'},phase:'error',detail:text('copy failure detail'),errors:[text('copy failure detail')],backup:false as const}],error:text('application failure detail'),sourceCameraInfo:{two:{status:'error',hints:[],models:[],checked:0,total:1,unknown:0,error:'camera failure detail'}},organizationRecovery:[{id:'r',root:'/backup',status:'pending',files:1,completed:0,error:'recovery failure detail'}]});
   const errors=collectErrors(logged(state),['connection failure detail']);assert.equal(errors.length,5);
   for(const language of languages){
     const t=createTranslator(language);
@@ -220,7 +221,7 @@ test('global controls stay independent of pages and source error details are iso
 test('Organize now can queue behind imports and the desk dashboard lists organization jobs', async () => {
   const {Organization, ImportDashboard}=await import('../renderer/RootApp');
   const source={id:'card',name:'Card',path:'/card',transport:'storage' as const};
-  const state: AppState={preferences:{...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:true,parallel:2,destinations:['/backup'],copyMode:'single',template:'{year}/{yyyymm}/{camera}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}},sources:[source],jobs:[{id:'import',source,phase:'copying',detail:text('Copying photos'),errors:[],backup:false as const}],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),organizationFolders:{'/backup':['2024','2025','2026']}};
+  const state: AppState=appState({preferences:uiPreferences({automatic:true,destinations:['/backup'],template:'{year}/{yyyymm}/{camera}'}),sources:[source],jobs:[{id:'import',source,phase:'copying',detail:text('Copying photos'),errors:[],backup:false as const}],organizationFolders:{'/backup':['2024','2025','2026']}});
   for(const language of languages){
     const t=createTranslator(language),render=(child:ReturnType<typeof createElement>)=>renderToStaticMarkup(createElement(I18nProvider,{language,children:child}));
     const markup=render(createElement(Organization,{state,act:()=>{},busy:true}));
@@ -233,7 +234,7 @@ test('Organize now can queue behind imports and the desk dashboard lists organiz
 
 test('format problems and metadata read issues are isolated in All errors; acknowledged exclusions disappear',async()=>{
  const {collectErrors,ActivityPanel,ImportDesk}=await import('../renderer/RootApp');
- const state:AppState={preferences:{...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:[],copyMode:'single',template:'{year}/{yyyymm}/{camera}',mediaLayout:'flat',videoTemplate:'',unknownRules:{},unknownDefault:'ask'},sources:[{id:'card',name:'Card',path:'/card',transport:'storage'}],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),sourceInventories:{card:withFigures({files:[{path:'/card/NOTE.DAT',relative:'NOTE.DAT',size:10,kind:'Other',included:false}],media:0,companions:0,unknown:1,unknownExtensions:{dat:1},bytes:0,elapsedMs:0,issues:[{path:'/card/BROKEN.NEF',message:'Invalid file format'}]})}};
+ const state:AppState=appState({preferences:uiPreferences({destinations:[],template:'{year}/{yyyymm}/{camera}',unknownDefault:'ask'}),sources:[{id:'card',name:'Card',path:'/card',transport:'storage'}],sourceInventories:{card:withFigures({files:[{path:'/card/NOTE.DAT',relative:'NOTE.DAT',size:10,kind:'Other',included:false}],media:0,companions:0,unknown:1,unknownExtensions:{dat:1},bytes:0,elapsedMs:0,issues:[{path:'/card/BROKEN.NEF',message:'Invalid file format'}]})}});
  const errors=collectErrors(logged(state));assert.equal(errors.length,2);
  const render=(child:ReturnType<typeof createElement>)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:child}));
  const desk=render(createElement(ImportDesk,{state,act:()=>{},inspect:()=>{},onOrganization:()=>{},onSettings:()=>{}}));
@@ -257,8 +258,8 @@ test('unknown files are skipped quietly by default and only become errors when t
     {path:'/card/AVF_INFO/AVIN0001.BNP',relative:'AVF_INFO/AVIN0001.BNP',size:10,kind:'Other',included:false,system:{id:'sony-avf',vendor:'Sony',label:'AVF info'}},
     {path:'/card/NOTE.XYZ',relative:'NOTE.XYZ',size:10,kind:'Other',included:false},
   ],media:0,companions:0,unknown:1,unknownExtensions:{xyz:1},system:2,systemKinds:{'sony-card-index':1,'sony-avf':1},bytes:0,elapsedMs:0}) as Inventory;
-  const preferences={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/backup'],copyMode:'single',template:'{year}/{yyyymm}/{camera}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}} as AppState['preferences'];
-  const state:AppState={preferences,sources:[{id:'card',name:'Card',path:'/card',transport:'storage'}],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),sourceInventories:{card:inventory}};
+  const preferences=uiPreferences({destinations:['/backup'],template:'{year}/{yyyymm}/{camera}'}) as AppState['preferences'];
+  const state:AppState=appState({preferences,sources:[{id:'card',name:'Card',path:'/card',transport:'storage'}],sourceInventories:{card:inventory}});
   assert.equal(collectErrors(logged(state)).length,0,'Skip is the default and raises no error');
   state.preferences={...preferences,unknownDefault:'other'};assert.equal(collectErrors(logged(state)).length,0);
   state.preferences={...preferences,unknownDefault:'ask'};assert.equal(collectErrors(logged(state)).length,1);
@@ -329,13 +330,12 @@ test('source scans show listing progress, then determinate camera-metadata progr
 
 test('new drives prompt for a choice, unselected drives are excluded on their cards, and remembered drives can be forgotten', async () => {
   const { NewDrivePrompt, ImportDesk, TitlebarControls, RememberedDrives } = await import('../renderer/RootApp');
-  const preferences = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/backup'], copyMode: 'single', template: '{year}/{yyyymm}/{camera}', mediaLayout:'flat',videoTemplate:'', unknownRules: {},
-    rememberedDevices: { 'uuid-card': { name: 'NIKON Z6III', lastSelected: '2026-10-20T08:00:00.000Z' } } };
-  const sources = [
+  const preferences = uiPreferences({destinations:['/backup'],template:'{year}/{yyyymm}/{camera}',rememberedDevices:{ 'uuid-card': { name: 'NIKON Z6III', lastSelected: '2026-10-20T08:00:00.000Z' } }});
+  const sources: AppState['sources'] = [
     { id: 'card', name: 'NIKON Z6III', path: '/Volumes/NIKON', transport: 'storage', camera: true, total: 128_000_000_000, selected: true },
     { id: 'usb', name: 'Work stick', path: '/Volumes/WORK', transport: 'storage', camera: false, total: 64_000_000_000, selected: false },
   ];
-  const state = { preferences, sources, jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), newDevices: ['usb'] } as unknown as AppState;
+  const state = appState({preferences,sources,newDevices: ['usb']});
   const actions: unknown[] = [];
   const act = (action: unknown) => { actions.push(action); };
   const html = (text: string) => text.replaceAll("'", '&#x27;');
@@ -367,9 +367,8 @@ test('the import overview shows total progress and sizes keep their decimals', a
   assert.equal(formatBytes(994_700_000_000, 'en'), '994.7 GB');
   assert.equal(formatBytes(2_000_000_000, 'ja'), '2.0 GB');
   const source = { id: 'card', name: 'Card', path: '/card', transport: 'storage' as const };
-  const state: AppState = { preferences: { ...defaultPreferences, language: 'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/backup'], copyMode: 'single', template: '{year}/{yyyymm}/{camera}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} }, sources: [source],
-    jobs: [{ id: 'job', source, phase: 'copying', errors: [], backup: false, fraction: .375, progress: { phase: 'copying', completed: 10, total: 40, bytes: 1_250_000_000, totalBytes: 5_000_000_000, speed: 100_000_000, file: 'a.NEF' } },
-      { id: 'other', source: { ...source, id: 'other', name: 'Other', path: '/other' }, phase: 'copying', errors: [], backup: false, progress: { phase: 'copying', completed: 20, total: 40, bytes: 2_500_000_000, totalBytes: 5_000_000_000, speed: 100_000_000, file: 'b.NEF' } }], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() };
+  const state: AppState = appState({preferences: uiPreferences({destinations:['/backup'],template:'{year}/{yyyymm}/{camera}'}),sources: [source],jobs: [{ id: 'job', source, phase: 'copying', errors: [], backup: false, fraction: .375, progress: { phase: 'copying', completed: 10, total: 40, bytes: 1_250_000_000, totalBytes: 5_000_000_000, speed: 100_000_000, file: 'a.NEF' } },
+      { id: 'other', source: { ...source, id: 'other', name: 'Other', path: '/other' }, phase: 'copying', errors: [], backup: false, progress: { phase: 'copying', completed: 20, total: 40, bytes: 2_500_000_000, totalBytes: 5_000_000_000, speed: 100_000_000, file: 'b.NEF' } }]});
   for (const language of languages) {
     const t = createTranslator(language);
     const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDashboard, { state, act: () => {} }) }));
@@ -383,8 +382,7 @@ test('drives pause and continue individually, Start becomes Pause while importin
   const { ImportDesk, TitlebarControls, RememberedDrives, IgnoredDrives } = await import('../renderer/RootApp');
   const card = { id: 'card', name: 'Card', path: '/Volumes/CARD', transport: 'storage' as const, selected: true };
   const usb = { id: 'usb', name: 'Work stick', path: '/Volumes/WORK', transport: 'storage' as const, selected: false };
-  const base: AppState = { preferences: { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/backup'], copyMode: 'single', template: '{year}/{yyyymm}/{camera}', mediaLayout:'flat',videoTemplate:'', unknownRules: {},
-    ignoredDevices: { usb: { name: 'Work stick', ignoredAt: '2026-10-21T08:00:00.000Z' } }, rememberedDevices: { card: { name: 'Card', lastSelected: '2026-10-21T08:00:00.000Z' } } }, sources: [card, usb], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() };
+  const base: AppState = appState({preferences: uiPreferences({destinations:['/backup'],template:'{year}/{yyyymm}/{camera}',ignoredDevices:{ usb: { name: 'Work stick', ignoredAt: '2026-10-21T08:00:00.000Z' } },rememberedDevices:{ card: { name: 'Card', lastSelected: '2026-10-21T08:00:00.000Z' } }}),sources: [card, usb]});
   const running: AppState = { ...base, jobs: [{ id: 'j', source: card, phase: 'copying', errors: [], backup: false }] };
   const paused: AppState = { ...base, jobs: [{ id: 'j', source: card, phase: 'stopped', paused: true, errors: [], backup: false }] };
   for (const language of languages) {
@@ -428,8 +426,8 @@ test('completed organizations explain retained originals and confirm before rele
 
 test('copy verification is a Settings toggle that defaults on, with a dashboard notice when off', async () => {
   const { SettingsPage, ImportDashboard } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/backup'], copyMode: 'single', template: '{year}/{yyyymm}/{camera}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
-  const state: AppState = { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/backup'],template:'{year}/{yyyymm}/{camera}'});
+  const state: AppState = appState({preferences});
   for (const language of languages) {
     const t = createTranslator(language), render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: child }));
     const toggle = (markup: string) => markup.split('<label class="switch-row').slice(1).map(chunk => chunk.slice(0, chunk.indexOf('</label>'))).find(row => row.includes(t('Verify each copy after copying'))) ?? '';
@@ -448,7 +446,7 @@ test('the per-drive file counter names its phase', async () => {
   const job = (phase: 'copying' | 'verifying', completed: number, failed = 0) => ({ id: 'j', source, phase, errors: [], backup: false, progress: { phase, completed, total: 40, bytes: 1, totalBytes: 2, speed: 1, file: 'a', failed } });
   for (const language of languages) {
     const t = createTranslator(language);
-    const render = (phase: 'copying' | 'verifying', completed: number, failed = 0) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: { preferences: { ...defaultPreferences, language, appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} }, sources: [source], jobs: [job(phase, completed, failed)], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
+    const render = (phase: 'copying' | 'verifying', completed: number, failed = 0) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: appState({preferences: uiPreferences({language,destinations:['/b']}),sources: [source],jobs: [job(phase, completed, failed)]}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
     assert.ok(render('copying', 12).includes(t('{completed} of {total} files copied', { completed: 12, total: 40 })), `${language}: copying`);
     assert.ok(render('verifying', 5).includes(t('{completed} of {total} files verified', { completed: 5, total: 40 })), `${language}: verifying`);
     assert.ok(!render('copying', 12).includes('progress-failed'), `${language}: no failed note without failures`);
@@ -484,16 +482,16 @@ test('every card shows Scanning, Copying and Verifying with a checkmark after ea
 test('a card with nothing new finishes as Already imported, and a backup inside the source is noted', async () => {
   const { ImportDesk } = await import('../renderer/RootApp');
   const source = { id: 'a006', name: 'A006', path: '/Volumes/A006', transport: 'storage' as const, selected: true };
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/Volumes/A006/photobackup'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/Volumes/A006/photobackup']});
   const job: Job = { id: 'j', source, phase: 'complete', alreadyImported: true, detail: message('job.alreadyImported', { count: 12 }), errors: [], backup: false, progress: { phase: 'verifying', completed: 12, total: 12, bytes: 0, totalBytes: 0, speed: 0, file: '' } };
   for (const language of languages) {
     const t = createTranslator(language);
-    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: { preferences: { ...preferences, language }, sources: [source], jobs: [job], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
+    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: appState({preferences: { ...preferences, language },sources: [source],jobs: [job]}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
     assert.ok(markup.includes(t('Already imported')) && markup.includes('data-testid="already-imported"') && markup.includes('aria-valuenow="100"'), `${language}: calm completed state`);
     assert.ok(markup.includes(t('All {count} files are in the backup and verified', { count: 12 })));
     assert.ok(markup.includes(t("The backup folder {folder} isn't scanned as a source", { folder: 'photobackup' }).replaceAll("'", '&#x27;')), `${language}: backup exclusion note`);
   }
-  const other = renderToStaticMarkup(createElement(I18nProvider, { ...defaultPreferences, language:'en', children: createElement(ImportDesk, { state: { preferences: { ...preferences, destinations: ['/Volumes/A0060/photobackup'] }, sources: [source], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
+  const other = renderToStaticMarkup(createElement(I18nProvider, { ...defaultPreferences, language:'en', children: createElement(ImportDesk, { state: appState({preferences: { ...preferences, destinations: ['/Volumes/A0060/photobackup'] },sources: [source]}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
   assert.ok(!other.includes('backup-excluded'), 'A sibling path with the same prefix is not inside the source');
 });
 
@@ -502,7 +500,7 @@ test('one drive can be continued or started while another drive is importing; an
   const busy = { id: 'busy', name: 'Busy', path: '/Volumes/BUSY', transport: 'storage' as const, selected: true };
   const paused = { id: 'paused', name: 'Paused', path: '/Volumes/PAUSED', transport: 'storage' as const, selected: true };
   const idle = { id: 'idle', name: 'Idle', path: '/Volumes/IDLE', transport: 'storage' as const, selected: true };
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/backup'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/backup']});
   const jobs: Job[] = [
     { id: 'b', source: busy, phase: 'copying', errors: [], backup: false, progress: { phase: 'copying', completed: 1, total: 9, bytes: 1, totalBytes: 9, speed: 1, file: 'a' } },
     { id: 'p', source: paused, phase: 'stopped', paused: true, errors: [], backup: false },
@@ -510,23 +508,23 @@ test('one drive can be continued or started while another drive is importing; an
   const card = (markup: string, id: string) => markup.match(new RegExp(`<article data-source-id="${id}"[\\s\\S]*?</article>`))?.[0] ?? '';
   const startButton = (html: string, label: string) => html.match(new RegExp(`<button[^>]*>(?:(?!</button>)[\\s\\S])*?${label}</button>`))?.[0] ?? '';
   const render = (state: AppState) => renderToStaticMarkup(createElement(I18nProvider, { ...defaultPreferences, language:'en', children: createElement(ImportDesk, { state, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
-  const running = render({ preferences, sources: [busy, paused, idle], jobs, history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() });
+  const running = render(appState({preferences,sources: [busy, paused, idle],jobs}));
   assert.ok(startButton(card(running, 'paused'), 'Continue') && !/disabled/.test(startButton(card(running, 'paused'), 'Continue')), 'Continue stays available while another drive imports');
   assert.ok(startButton(card(running, 'idle'), 'Import') && !/disabled/.test(startButton(card(running, 'idle'), 'Import')), 'Import stays available while another drive imports');
-  const reviewing = render({ preferences, sources: [busy, paused, idle], jobs, history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), busyReview: true });
+  const reviewing = render(appState({preferences,sources: [busy, paused, idle],jobs,busyReview: true}));
   assert.ok(/disabled/.test(startButton(card(reviewing, 'idle'), 'Import')), 'An open review still blocks starting');
 });
 
 test('any folder can be organized in place from the Organization page', async () => {
   const { Organization } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/backup'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/backup']});
   for (const language of languages) {
     const t = createTranslator(language), html = (text: string) => text.replaceAll("'", '&#x27;');
-    const idle = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(Organization, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, busy: false }) }));
+    const idle = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(Organization, { state: appState({preferences}), act: () => {}, busy: false }) }));
     const card = idle.match(/data-testid="organize-folder"[\s\S]*?<\/section>/)?.[0] ?? '';
     assert.ok(card.includes(t('Organize a folder')) && card.includes(html(t("Sorts a folder's files into your folder structure, inside that folder."))), `${language}: card text`);
     assert.ok(/<button[^>]*>(?:(?!<\/button>)[\s\S])*?Choose folder|<button(?![^>]*disabled)[^>]*>/.test(card) && !/<button[^>]*disabled/.test(card), `${language}: enabled when idle`);
-    const busy = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(Organization, { state: gated({ preferences, sources: [], jobs: [{ id: 'o', source: { id: 'l', name: 'Library organization', path: '/backup', transport: 'folder' }, phase: 'copying', organization: true, errors: [], backup: false }], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }), act: () => {}, busy: true }) }));
+    const busy = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(Organization, { state: gated(appState({preferences,jobs: [{ id: 'o', source: { id: 'l', name: 'Library organization', path: '/backup', transport: 'folder' }, phase: 'copying', organization: true, errors: [], backup: false }]})), act: () => {}, busy: true }) }));
     assert.ok(/<button[^>]*disabled/.test(busy.match(/data-testid="organize-folder"[\s\S]*?<\/section>/)?.[0] ?? ''), `${language}: disabled while another organization runs`);
   }
 });
@@ -536,10 +534,8 @@ test('sidebar drives show capacity, free space and a 1·2·3 status; destination
   const GB = 1e9;
   const card = { id: 'card', name: 'Card', path: '/Volumes/CARD', transport: 'storage' as const, selected: true, total: 128 * GB, free: 40 * GB };
   const usb = { id: 'usb', name: 'USB camera', path: '', transport: 'camera' as const, selected: true };
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/Volumes/BACKUP', '/Volumes/SECOND'], copyMode: 'mirror', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
-  const state: AppState = { preferences, sources: [card, usb], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(),
-    jobs: [{ id: 'j', source: card, phase: 'copying', errors: [], backup: false, progress: { phase: 'copying', completed: 1, total: 4, bytes: 1, totalBytes: 4, speed: 1, file: 'a' } }],
-    destinationStatus: [{ path: '/Volumes/BACKUP', available: true, total: 2000 * GB, free: 812.4 * GB }, { path: '/Volumes/SECOND', available: false }] };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/Volumes/BACKUP', '/Volumes/SECOND'],copyMode:'mirror'});
+  const state: AppState = appState({preferences,sources: [card, usb],jobs: [{ id: 'j', source: card, phase: 'copying', errors: [], backup: false, progress: { phase: 'copying', completed: 1, total: 4, bytes: 1, totalBytes: 4, speed: 1, file: 'a' } }],destinationStatus: [{ path: '/Volumes/BACKUP', available: true, total: 2000 * GB, free: 812.4 * GB }, { path: '/Volumes/SECOND', available: false }]});
   for (const language of languages) {
     const t = createTranslator(language), render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: child }));
     const sources = render(createElement(SidebarSources, { state, onOpen: () => {} }));
@@ -557,10 +553,10 @@ test('sidebar drives show capacity, free space and a 1·2·3 status; destination
 
 test('organizing removes emptied source folders by default, and a run can turn it off', async () => {
   const { Organization } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/Volumes/A006/photobackup'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/Volumes/A006/photobackup']});
   const toggle = (markup: string, id = 'remove-empty-folders') => markup.match(new RegExp(`data-testid="${id}"[\\s\\S]*?</label>`))?.[0] ?? '';
   for (const language of languages) {
-    const t = createTranslator(language), render = (organizeOptions?: AppState['organizeOptions']) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(Organization, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: organizeOptions ?? freshOrganizeOptions() }, act: () => {}, busy: false }) }));
+    const t = createTranslator(language), render = (organizeOptions?: AppState['organizeOptions']) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(Organization, { state: appState({preferences,organizeOptions: organizeOptions ?? freshOrganizeOptions()}), act: () => {}, busy: false }) }));
     assert.ok(toggle(render()).includes(t('Remove emptied source folders')) && /checked=""/.test(toggle(render())), `${language}: on by default`);
     assert.ok(/checked=""/.test(toggle(render(), 'release-duplicates')), `${language}: releasing duplicates is on by default`);
     assert.ok(!/checked=""/.test(toggle(render({ removeEmptyFolders: false, releaseDuplicates: true }))), `${language}: this run can turn it off`);
@@ -570,11 +566,11 @@ test('organizing removes emptied source folders by default, and a run can turn i
 
 test('while an organize review is building or open, the switches show the options that review will run with', async () => {
   const { Organization } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language: 'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/Volumes/A006/photobackup'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/Volumes/A006/photobackup']});
   const toggle = (markup: string, id: string) => markup.match(new RegExp(`data-testid="${id}"[\\s\\S]*?</label>`))?.[0] ?? '';
   const off = { removeEmptyFolders: false, releaseDuplicates: false };
   const review: NonNullable<AppState['review']> = { id: 'r', kind: 'reorganize', source: { id: 'library:/Volumes/A006', path: '/Volumes/A006', name: 'Existing library', transport: 'folder' }, plans: [], backup: false, options: off };
-  const render = (state: Partial<AppState>) => renderToStaticMarkup(createElement(I18nProvider, { language: 'en', children: createElement(Organization, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: { removeEmptyFolders: true, releaseDuplicates: true }, ...state }, act: () => {}, busy: true }) }));
+  const render = (state: Partial<AppState>) => renderToStaticMarkup(createElement(I18nProvider, { language: 'en', children: createElement(Organization, { state: appState({preferences,organizeOptions: { removeEmptyFolders: true, releaseDuplicates: true },...state}), act: () => {}, busy: true }) }));
   const open = render({ review });
   assert.ok(!/checked=""/.test(toggle(open, 'remove-empty-folders')) && !/checked=""/.test(toggle(open, 'release-duplicates')), 'an open review shows its own options, not fresh defaults');
   const imports = render({ review: { ...review, kind: 'import', options: undefined } });
@@ -597,7 +593,7 @@ test('scans show a percentage of used space, organizations show n of x with %, a
   const { ScanProgress, ImportDesk } = await import('../renderer/RootApp');
   const { OrganizationProgress } = await import('../renderer/progress');
   const source = { id: 'stick', name: 'Work stick', path: '/Volumes/WORK', transport: 'storage' as const, selected: false, total: 100e9, free: 60e9 };
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/b']});
   const org = (progress?: Job['progress']): Job => ({ id: 'o', source: { id: 'library:/b', name: 'Library organization', path: '/b', transport: 'folder' }, organization: true, phase: 'copying', errors: [], backup: false, ...(progress ? { progress } : {}) });
   for (const language of languages) {
     const t = createTranslator(language), render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: child }));
@@ -607,7 +603,7 @@ test('scans show a percentage of used space, organizations show n of x with %, a
     assert.ok(planning.includes(t('Starting…')), `${language}: planning label`);
     const moving = render(createElement(OrganizationProgress, { job: { ...org({ phase: 'copying', completed: 30, total: 120, bytes: 1, totalBytes: 4, speed: 0, file: '' }), fraction: .25 } }));
     assert.ok(moving.includes(t('{completed} of {total} files organized', { completed: 30, total: 120 })) && moving.includes('25%'), `${language}: n of x and %`);
-    const desk = render(createElement(ImportDesk, { state: { preferences: { ...preferences, language }, sources: [source], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), newDevices: ['stick'] }, act: () => {}, needsChoice: ['stick'], inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
+    const desk = render(createElement(ImportDesk, { state: appState({preferences: { ...preferences, language },sources: [source],newDevices: ['stick']}), act: () => {}, needsChoice: ['stick'], inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
     assert.ok(desk.includes('source-needs-choice') && desk.includes('data-testid="needs-choice"') && desk.includes(t('Choose whether to import this drive.')), `${language}: red card after dismissing`);
   }
 });
@@ -618,8 +614,7 @@ test('errors are explained in plain language, grouped by drive, and keep the tec
   assert.equal(explainError(message('error.sourceChanged', { path: '/card/A.NEF' })).title, 'Files on the drive changed during the import.');
   assert.equal(explainError(text('Something odd happened. More text.')).title, 'Something odd happened.');
   const card = { id: 'card', name: 'Card one', path: '/card', transport: 'storage' as const };
-  const state: AppState = { preferences: { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} }, sources: [card], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(),
-    jobs: [{ id: 'j', source: card, phase: 'error', errors: [toMessage(Object.assign(new Error('EIO: i/o error, read /card/DSC_1.NEF'), { code: 'EIO' })), toMessage(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }))], backup: false }] };
+  const state: AppState = appState({preferences: uiPreferences({destinations:['/b']}),sources: [card],jobs: [{ id: 'j', source: card, phase: 'error', errors: [toMessage(Object.assign(new Error('EIO: i/o error, read /card/DSC_1.NEF'), { code: 'EIO' })), toMessage(Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }))], backup: false }]});
   const errors = collectErrors(logged(state));
   assert.ok(errors.every(error => error.kind === 'source' && error.sourceId === 'card'));
   for (const language of languages) {
@@ -633,22 +628,22 @@ test('errors are explained in plain language, grouped by drive, and keep the tec
 
 test('the backup folder can be organized by button, shows misplaced files, and the check is a button, not a setting', async () => {
   const { Organization, ImportDesk } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/Volumes/A006/photobackup'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/Volumes/A006/photobackup']});
   const misplaced = { '/Volumes/A006/photobackup': { count: 1234, bytes: 5.6e9, checkedAt: '2026-10-21T10:00:00Z' } };
   const card = (markup: string) => markup.match(/data-testid="backup-check"[\s\S]*?<\/section>/)?.[0] ?? '';
   for (const language of languages) {
     const t = createTranslator(language), render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: child }));
     const actions: unknown[] = [];
-    const page = (state: Partial<AppState>, busy = false) => card(render(createElement(Organization, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), ...state }, act: action => actions.push(action), busy })));
+    const page = (state: Partial<AppState>, busy = false) => card(render(createElement(Organization, { state: appState({preferences,...state}), act: action => actions.push(action), busy })));
     const clean = page({ misplacedFiles: { '/Volumes/A006/photobackup': { count: 0, bytes: 0, checkedAt: '2026-10-21T10:00:00Z' } } });
     assert.ok(!/button-primary/.test(clean), `${language}: nothing is emphasized when in order`);
     assert.ok(clean.includes(t('Backup folder is in order.')), `${language}: in order`);
     assert.ok(!clean.includes('aria-pressed') && !clean.includes('segmented'), `${language}: no Off/Ask/Automatic modes`);
     const found = page({ misplacedFiles: misplaced });
     assert.ok(found.includes(t('{count} files outside your folder structure', { count: formatNumber(1234, language) })) && found.includes(formatBytes(5.6e9, language)), `${language}: count and size`);
-    const running = render(createElement(Organization, { state: gated({ preferences, sources: [], jobs: [{ id: 'o', source: { id: 'l', name: 'Backup organization', path: '/Volumes/A006', transport: 'folder' }, phase: 'copying', organization: true, errors: [], backup: false }], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }), act: () => {}, busy: true }));
+    const running = render(createElement(Organization, { state: gated(appState({preferences,jobs: [{ id: 'o', source: { id: 'l', name: 'Backup organization', path: '/Volumes/A006', transport: 'folder' }, phase: 'copying', organization: true, errors: [], backup: false }]})), act: () => {}, busy: true }));
     assert.ok(/<button[^>]*data-testid="organize-now"[^>]*disabled/.test(running), `${language}: disabled while organizing`);
-    const desk = render(createElement(ImportDesk, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), misplacedFiles: misplaced }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
+    const desk = render(createElement(ImportDesk, { state: appState({preferences,misplacedFiles: misplaced}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
     assert.ok(/data-testid="destination-misplaced"/.test(desk), `${language}: destination shows misplaced files on the desk`);
   }
 });
@@ -657,12 +652,12 @@ test('planning shows files checked or read with a percentage, and jobs show elap
   const { ImportDesk } = await import('../renderer/RootApp');
   const { OrganizationProgress, formatDuration } = await import('../renderer/progress');
   const card = { id: 'card', name: 'Card', path: '/Volumes/CARD', transport: 'storage' as const, selected: true, total: 128e9, free: 40e9 };
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/b']});
   const start = '2026-10-21T10:00:00.000Z', end = '2026-10-21T11:02:05.000Z';
   assert.equal(formatDuration(3725000), '1:02:05'); assert.equal(formatDuration(65000), '1:05'); assert.equal(formatDuration(4000), '0:04');
   for (const language of languages) {
     const t = createTranslator(language), render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: child }));
-    const desk = (job: Job) => render(createElement(ImportDesk, { state: { preferences, sources: [card], jobs: [job], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
+    const desk = (job: Job) => render(createElement(ImportDesk, { state: appState({preferences,sources: [card],jobs: [job]}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
     const planning = desk({ id: 'j', source: card, phase: 'verifying', errors: [], backup: false, fraction: .25, startedAt: new Date(Date.now() - 65000).toISOString(), progress: { phase: 'planning', step: 'checking', completed: 50, total: 200, bytes: 1, totalBytes: 4, speed: 0, file: 'a' } });
     assert.ok(planning.includes(t('{completed} of {total} files checked', { completed: '50', total: '200' })), `${language}: files checked`);
     assert.ok(planning.includes('aria-valuenow="25"'), `${language}: planning bar follows files checked`);
@@ -679,12 +674,11 @@ test('planning shows files checked or read with a percentage, and jobs show elap
 
 test('the drive popup shows when a reconnected drive last finished a scan or a verified import', async () => {
   const { NewDrivePrompt, formatWhen } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {},
-    deviceHistory: { known: { name: 'Known', lastScanCompleted: '2026-10-19T08:30:00Z', lastImportVerified: '2026-10-20T21:15:00Z' }, fresh: { name: 'Fresh', lastScanCompleted: '2026-10-18T09:00:00Z' } } };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/b'],deviceHistory:{ known: { name: 'Known', lastScanCompleted: '2026-10-19T08:30:00Z', lastImportVerified: '2026-10-20T21:15:00Z' }, fresh: { name: 'Fresh', lastScanCompleted: '2026-10-18T09:00:00Z' } }});
   const known = { id: 'known', name: 'Known', path: '/Volumes/KNOWN', transport: 'storage' as const, selected: true };
   const fresh = { id: 'fresh', name: 'Fresh', path: '/Volumes/FRESH', transport: 'storage' as const, selected: false };
   for (const language of languages) {
-    const t = createTranslator(language), render = (state: Partial<AppState>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(NewDrivePrompt, { state: { preferences, sources: [known, fresh], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), ...state }, act: () => {} }) }));
+    const t = createTranslator(language), render = (state: Partial<AppState>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(NewDrivePrompt, { state: appState({preferences,sources: [known, fresh],...state}), act: () => {} }) }));
     const back = render({ reconnectedDevices: ['known'] });
     const row = back.match(/<li[^>]*data-source-id="known"[\s\S]*$/)?.[0] ?? '';
     assert.ok(row.includes(t('Last import verified {date}', { date: formatWhen('2026-10-20T21:15:00Z', language) })) && row.includes(t('Last scan finished {date}', { date: formatWhen('2026-10-19T08:30:00Z', language) })), `${language}: both times`);
@@ -708,11 +702,11 @@ test('the drive popup shows when a reconnected drive last finished a scan or a v
 
 test('the drive popup is never an empty sheet: with every drive answered, or only ids without a source, it asks about nothing', async () => {
   const { NewDrivePrompt, promptDrives } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {}, deviceHistory: { sony: { name: 'Sony', lastImportVerified: '2026-10-20T21:15:00Z' } } };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/b'],deviceHistory:{ sony: { name: 'Sony', lastImportVerified: '2026-10-20T21:15:00Z' } }});
   const sony = { id: 'sony', name: 'Sony', path: '/Volumes/SONY', transport: 'storage' as const, selected: false };
   // A Z f's slots are sources of their own; the whole-camera id it was listed under before is no source.
   const slot = { id: 'camera:zf|10001', name: 'Z f · Slot 1', path: 'camera://zf/10001', transport: 'camera' as const, selected: false, storage: { id: '10001', name: 'Slot 1', camera: 'Z f' } };
-  const state = (lists: Partial<AppState>): AppState => ({ preferences, sources: [sony, slot], jobs: [], history: [], platform: 'win32', organizeOptions: freshOrganizeOptions(), ...lists });
+  const state = (lists: Partial<AppState>): AppState => appState({preferences,sources: [sony, slot],platform: 'win32',...lists});
   const render = (lists: Partial<AppState>) => renderToStaticMarkup(createElement(I18nProvider, { language: 'en', children: createElement(NewDrivePrompt, { state: state(lists), act: () => {} }) }));
   // Every drive answered: main has taken each off both lists.
   assert.deepEqual(promptDrives(state({ newDevices: [], reconnectedDevices: [] })), { pending: [], back: [] });
@@ -731,14 +725,13 @@ test('the drive popup is never an empty sheet: with every drive answered, or onl
 
 test('a drive card can be moved to the top of the queue, and cards follow the source order', async () => {
   const { ImportDesk } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 1, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({parallel:1,destinations:['/b']});
   const a = { id: 'a', name: 'Alpha', path: '/Volumes/A', transport: 'storage' as const, selected: true };
   const b = { id: 'b', name: 'Bravo', path: '/Volumes/B', transport: 'storage' as const, selected: true };
   const c = { id: 'c', name: 'Charlie', path: '/Volumes/C', transport: 'storage' as const, selected: true };
   for (const language of languages) {
     const t = createTranslator(language);
-    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: { preferences, sources: [c, a, b], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(),
-      jobs: [{ id: 'ja', source: a, phase: 'copying', errors: [], backup: false }, { id: 'jb', source: b, phase: 'queued', errors: [], backup: false }] }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
+    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: appState({preferences,sources: [c, a, b],jobs: [{ id: 'ja', source: a, phase: 'copying', errors: [], backup: false }, { id: 'jb', source: b, phase: 'queued', errors: [], backup: false }]}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
     assert.deepEqual([...markup.matchAll(/<article data-source-id="(\w)"/g)].map(m => m[1]), ['c', 'a', 'b'], `${language}: source order`);
     const cardOf = (id: string) => markup.match(new RegExp(`<article data-source-id="${id}"[\\s\\S]*?</article>`))?.[0] ?? '';
     assert.ok(cardOf('b').includes(`aria-label="${t('Move {name} to the top', { name: 'Bravo' })}"`), `${language}: queued card can move up`);
@@ -766,7 +759,7 @@ test('folder settings preview where the next photo and video land for each media
     'video-root':['photobackup2026202610NIKON Z 9DSC_0001.NEF','videobackupNIKON Z 920261020DSC_0002.MOV'],
   };
   for(const [layout,[photo,video]] of Object.entries(expected)){
-    const state:AppState={preferences:{...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A/photobackup'],videoDestinations:['/Volumes/B/videobackup'],copyMode:'single',template:'{year}/{yyyymm}/{camera}',mediaLayout:layout as AppState['preferences']['mediaLayout'],videoTemplate:'{camera}/{yyyyMMdd}',unknownRules:{}},sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()};
+    const state:AppState=appState({preferences:uiPreferences({destinations:['/Volumes/A/photobackup'],videoDestinations:['/Volumes/B/videobackup'],template:'{year}/{yyyymm}/{camera}',mediaLayout:layout as AppState['preferences']['mediaLayout'],videoTemplate:'{camera}/{yyyyMMdd}'})});
     const markup=renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:createElement(SettingsPage,{state,act:()=>{},busy:false})}));
     const text=(id:string)=>{const start=markup.indexOf(`data-testid="${id}"`);return markup.slice(start,markup.indexOf('</div></div>',start)).replace(/<[^>]+>/g,'').replace(/^[^>]*>/,'');};
     assert.ok(text('photo-preview').endsWith(photo),`${layout} photo: ${text('photo-preview')}`);
@@ -780,7 +773,7 @@ test('folder settings preview where the next photo and video land for each media
 
 test('the folder builder shows the saved path, and a hand-written template opens as custom', async () => {
   const {SettingsPage}=await import('../renderer/RootApp');
-  const render=(template:string,mediaLayout:AppState['preferences']['mediaLayout']='flat',videoTemplate='')=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:createElement(SettingsPage,{state:{preferences:{...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A/photobackup'],videoDestinations:['/Volumes/A/videobackup'],copyMode:'single',template,mediaLayout,videoTemplate,unknownRules:{}},sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()},act:()=>{},busy:false})}));
+  const render=(template:string,mediaLayout:AppState['preferences']['mediaLayout']='flat',videoTemplate='')=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:createElement(SettingsPage,{state:appState({preferences:uiPreferences({destinations:['/Volumes/A/photobackup'],videoDestinations:['/Volumes/A/videobackup'],template,mediaLayout,videoTemplate})}),act:()=>{},busy:false})}));
   const preview=(markup:string,id:string)=>{const start=markup.indexOf(`data-testid="${id}"`);return markup.slice(start,markup.indexOf('</div></div>',start)).replace(/<[^>]+>/g,'').replace(/^[^>]*>/,'');};
   const english=render('{camera}/{year}/{monthName}/{day}');
   assert.ok(english.includes('aria-pressed="true">Camera, then date'));
@@ -811,9 +804,8 @@ test('scans, reviews and the backup folder check show a progress bar', async () 
 
 test('Settings is organized into categories with live summaries, one open panel, and every setting in its place', async () => {
   const { SettingsPage } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: true, parallel: 2, destinations: ['/Volumes/A006'], copyMode: 'single', template: '{year}/{yyyymm}', mediaLayout: 'flat', videoTemplate: '', unknownRules: {},
-    rememberedDevices: { card: { name: 'Card', lastSelected: '2026-10-20T10:00:00Z' } } };
-  const state: AppState = { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), destinationStatus: [{ path: '/Volumes/A006', available: true, total: 2e12, free: 8e11 }] };
+  const preferences: AppState['preferences'] = uiPreferences({automatic:true,destinations:['/Volumes/A006'],template:'{year}/{yyyymm}',rememberedDevices:{ card: { name: 'Card', lastSelected: '2026-10-20T10:00:00Z' } }});
+  const state: AppState = appState({preferences,destinationStatus: [{ path: '/Volumes/A006', available: true, total: 2e12, free: 8e11 }]});
   const order = ['general', 'storage', 'defaults', 'files', 'devices', 'performance', 'diagnostics'];
   for (const language of languages) {
     const t = createTranslator(language), render = (busy = false) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(SettingsPage, { state, act: () => {}, busy }) }));
@@ -842,14 +834,14 @@ test('Settings is organized into categories with live summaries, one open panel,
 
 test('queue positions follow the published start order, so a drive moved to the top says it starts next', async () => {
   const { ImportDesk } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 1, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout: 'flat', videoTemplate: '', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({parallel:1,destinations:['/b']});
   const b = { id: 'b', name: 'Bravo', path: '/Volumes/B', transport: 'storage' as const, selected: true };
   const c = { id: 'c', name: 'Charlie', path: '/Volumes/C', transport: 'storage' as const, selected: true };
   // state.jobs is newest first: B was queued before C.
   const jobs: Job[] = [{ id: 'jc', source: c, phase: 'queued', errors: [], backup: false }, { id: 'jb', source: b, phase: 'queued', errors: [], backup: false }];
   for (const language of languages) {
     const t = createTranslator(language);
-    const position = (state: Partial<AppState>, id: string) => { const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: { preferences, sources: [c, b], jobs, history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), ...state }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) })); return markup.match(new RegExp(`<article data-source-id="${id}"[\\s\\S]*?</article>`))?.[0] ?? ''; };
+    const position = (state: Partial<AppState>, id: string) => { const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: appState({preferences,sources: [c, b],jobs,...state}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) })); return markup.match(new RegExp(`<article data-source-id="${id}"[\\s\\S]*?</article>`))?.[0] ?? ''; };
     assert.ok(position({ queueOrder: ['jc', 'jb'] }, 'c').includes(t('Queue position {count}', { count: 1 })), `${language}: moved drive starts next`);
     assert.ok(position({ queueOrder: ['jc', 'jb'] }, 'b').includes(t('Queue position {count}', { count: 2 })), `${language}: the other waits`);
   }
@@ -857,24 +849,24 @@ test('queue positions follow the published start order, so a drive moved to the 
 
 test('the Import overview collapses to a slim header on the desk and no longer has a Settings switch', async () => {
   const { ImportDesk, SettingsPage } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout: 'flat', videoTemplate: '', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/b']});
   for (const language of languages) {
     const t = createTranslator(language), render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: child }));
-    const desk = (showDashboard = true) => render(createElement(ImportDesk, { state: { preferences: { ...preferences, showDashboard }, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
+    const desk = (showDashboard = true) => render(createElement(ImportDesk, { state: appState({preferences: { ...preferences, showDashboard }}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
     assert.ok(desk().includes('class="import-dashboard"') && desk().includes(`aria-label="${t('Hide the import overview')}"`), `${language}: shown by default with a hide button`);
     assert.ok(!desk(false).includes('dashboard-metrics') && desk(false).includes('import-dashboard-collapsed'), `${language}: collapsed to a slim header`);
     assert.ok(desk(false).includes(`aria-label="${t('Show the import overview')}"`) && !desk().includes('data-testid="show-dashboard-desk"') && !desk(false).includes('data-testid="show-dashboard-desk"'), `${language}: the same header toggle reopens it`);
-    const settings = render(createElement(SettingsPage, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, busy: true }));
+    const settings = render(createElement(SettingsPage, { state: appState({preferences}), act: () => {}, busy: true }));
     assert.ok(!settings.includes('data-testid="show-dashboard"'), `${language}: no Settings switch for the overview`);
   }
 });
 
 test('the parallel drives slider runs from 1 to 10', async () => {
   const { SettingsPage } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 5, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout: 'flat', videoTemplate: '', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({parallel:5,destinations:['/b']});
   for (const language of languages) {
     const t = createTranslator(language);
-    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(SettingsPage, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, busy: false, requestedCategory: 'performance' }) }));
+    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(SettingsPage, { state: appState({preferences}), act: () => {}, busy: false, requestedCategory: 'performance' }) }));
     const slider = markup.match(/<input id="settings-parallel"[^>]*>/)?.[0] ?? '';
     assert.ok(/min="1"/.test(slider) && /max="10"/.test(slider) && /value="5"/.test(slider), `${language}: 1–10, showing 5`);
     assert.ok(markup.includes(t('Drives at once')), `${language}: labeled slider in Performance`);
@@ -884,7 +876,7 @@ test('the parallel drives slider runs from 1 to 10', async () => {
 test('a finished organization shows 100%, and one misplaced file is counted in the singular', async () => {
   const { Organization, ImportDesk } = await import('../renderer/RootApp');
   const { OrganizationProgress } = await import('../renderer/progress');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 5, destinations: ['/Volumes/A006'], copyMode: 'single', template: '{year}', mediaLayout: 'flat', videoTemplate: '', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({parallel:5,destinations:['/Volumes/A006']});
   const source = { id: 'l', name: 'Backup organization', path: '/Volumes/A006', transport: 'folder' as const };
   for (const language of languages) {
     const t = createTranslator(language), render = (child: ReturnType<typeof createElement>) => renderToStaticMarkup(createElement(I18nProvider, { language, children: child }));
@@ -894,8 +886,8 @@ test('a finished organization shows 100%, and one misplaced file is counted in t
     const moving = render(createElement(OrganizationProgress, { job: { id: 'o', source, phase: 'copying', organization: true, errors: [], backup: false, fraction: .75, progress: { phase: 'copying', completed: 3, total: 4, bytes: 0, totalBytes: 5e6, speed: 0, file: 'x' } } }));
     assert.ok(moving.includes('75%'), `${language}: moves count files, not bytes`);
     const misplaced = { '/Volumes/A006': { count: 1, bytes: 2e6, checkedAt: '2026-10-21T10:00:00Z' } };
-    const page = render(createElement(Organization, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), misplacedFiles: misplaced }, act: () => {}, busy: false }));
-    const desk = render(createElement(ImportDesk, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), misplacedFiles: misplaced }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
+    const page = render(createElement(Organization, { state: appState({preferences,misplacedFiles: misplaced}), act: () => {}, busy: false }));
+    const desk = render(createElement(ImportDesk, { state: appState({preferences,misplacedFiles: misplaced}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }));
     const singular = t('1 file outside your folder structure'), plural = t('{count} files outside your folder structure', { count: '1' });
     // Chinese and Japanese do not inflect, so both forms read the same there.
     for (const markup of [page, desk]) assert.ok(markup.includes(singular) && (singular === plural || !markup.includes(plural)), `${language}: singular`);
@@ -905,10 +897,10 @@ test('a finished organization shows 100%, and one misplaced file is counted in t
 
 test('Activity maintenance shows leftover temporary files with a Clean up button in every language', async () => {
   const { LeftoverFiles } = await import('../renderer/RootApp');
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/Volumes/A006/photobackup'], copyMode: 'single', template: '{year}', mediaLayout:'flat',videoTemplate:'', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/Volumes/A006/photobackup']});
   for (const language of languages) {
     const t = createTranslator(language);
-    const row = (residue?: AppState['residue'], busy = false) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(LeftoverFiles, { state: { preferences, sources: [], jobs: [], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions(), residue }, act: () => {}, busy }) }));
+    const row = (residue?: AppState['residue'], busy = false) => renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(LeftoverFiles, { state: appState({preferences,residue}), act: () => {}, busy }) }));
     const cleanUp = (markup: string) => markup.match(/<button[^>]*>(?:(?!<\/button>)[\s\S])*?<\/button>/g)?.find(button => button.includes(t('Clean up'))) ?? '';
     assert.ok(row().includes(t('Not checked yet.')) && cleanUp(row()) && !/disabled/.test(cleanUp(row())), `${language}: unchecked, Clean up available`);
     const found = row({ files: 37, bytes: 2.5e9, resumable: { files: 2, bytes: 1e8 }, checkedAt: '2026-10-22T10:00:00Z' });

@@ -7,9 +7,11 @@ import {plan,execute,executeReorganization,getOrganizationRecovery,undoOrganizat
 import type {Metadata} from '../shared';
 import {diskImage,parts,temporary} from './fixtures/edge';
 import {slash} from './fixtures/os';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Camera',date:'2022-05-06T12:00:00Z',fields:{}});
 
 async function fixture(t:test.TestContext,parent?:string) {
@@ -27,7 +29,6 @@ const organize=async(library:string,collectProblems:boolean)=>{
   return {found,result:{moved}};
 };
 const undoAll=async(...roots:string[])=>{for(const root of roots)for(const job of await getOrganizationRecovery(root))await undoOrganization(root,job.id);};
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 
 async function populate(f:Awaited<ReturnType<typeof fixture>>) {
   await f.put('old/trip/EMPTY.CR3','');

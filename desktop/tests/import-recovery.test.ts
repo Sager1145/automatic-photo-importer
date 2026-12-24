@@ -7,9 +7,10 @@ import os from 'node:os';
 import {plan,execute,configureOrganizationRecovery} from '../core';
 import {segmentsFor} from './fixtures/receipts';
 import {needsFileSymlinks} from './fixtures/os';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('import-fixture-host-authentication-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{}};
+const options=planOptions({layout:'format' as const});
 const metadata=async()=>({camera:'Fixture Camera',date:'2024-02-03',fields:{}});
 async function fixture(t:test.TestContext){
  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'import-resume-')));t.after(()=>fs.rm(base,{recursive:true,force:true}));

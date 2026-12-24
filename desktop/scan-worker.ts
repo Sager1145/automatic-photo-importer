@@ -6,6 +6,7 @@ import {adoptVolumes,type MountedVolume} from './platform/volumes';
 import {analyzeSourceCameras} from './source-cameras';
 import type {Source,Preferences,Listing,Metadata} from './shared';
 import {setResourceLimits} from './resource-limits';
+import {errorText} from './messages';
 // The user's CPU and memory limits, from the parent (this process has its own copy of the module).
 try{setResourceLimits(JSON.parse(process.env.IMPORTER_LIMITS??'{}'));}catch{/* Defaults. */}
 const source:Source=JSON.parse(process.argv[2]);
@@ -35,6 +36,6 @@ async function scan(reuse:Listing|undefined,routing:[string,Metadata][],volume:M
   await analyzeSourceCameras(source,result,file=>metadata(file,{details:false}),signal.signal,info=>process.parentPort.postMessage({type:'cameras',info}));
   clearInterval(timer);flush();
   await closeMetadata();process.parentPort.postMessage({type:'done'});
- }catch(error){clearInterval(timer);flush();await closeMetadata().catch(()=>{});process.parentPort.postMessage({type:'error',error:error instanceof Error?error.message:String(error)});}
+ }catch(error){clearInterval(timer);flush();await closeMetadata().catch(()=>{});process.parentPort.postMessage({type:'error',error:errorText(error)});}
  finally{capture.close();}
 }

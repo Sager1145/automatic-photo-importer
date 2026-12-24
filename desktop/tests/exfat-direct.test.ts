@@ -18,12 +18,13 @@ import {directCapable, identity} from '../core/paths';
 import {applyFileTimestamps} from '../platform/file-timestamps';
 import type {Metadata} from '../shared';
 import {openReceiptsFor,segmentsFor,stagePathFor,stagingFor} from './fixtures/receipts';
+import {planOptions} from './fixtures/plans';
 
 // Direct copies (no staging file, the name created with O_EXCL) on a 3 GB sparse exFAT image.
 // SIGKILL stands for a crashed process; the page cache survives it, so power loss is not covered.
 const run=promisify(execFile);
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const CAPTURE=Date.parse('2024-02-03T12:00:00Z');
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 const FILES=14;

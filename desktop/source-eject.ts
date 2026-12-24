@@ -1,7 +1,7 @@
 import {isLive} from './shared';
 import type {AppState,Job,Preferences,Source} from './shared';
 import {errorTotal} from './job-issues';
-import {MessageError,type Message} from './messages';
+import {MessageError,type Message,errorText} from './messages';
 import {within} from './paths';
 
 /** What ejecting needs to know about the app: no Electron, no file system. */
@@ -119,7 +119,7 @@ export async function ejectDone(deps:EjectDeps):Promise<EjectDoneResult> {
   }catch(error){
    const key=error instanceof MessageError?error.key:undefined;
    if(key==='error.ejectInUse'||key==='error.ejectBusy'||key==='error.ejectHoldsBackup')result.skipped++;
-   else result.failed.push({name:source.name,error:error instanceof MessageError?{key:error.key,...(error.params?{params:error.params}:{})}:{key:'text',params:{text:error instanceof Error?error.message:String(error)}}});
+   else result.failed.push({name:source.name,error:error instanceof MessageError?{key:error.key,...(error.params?{params:error.params}:{})}:{key:'text',params:{text:errorText(error)}}});
   }
  }
  return result;

@@ -1,14 +1,10 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { BigIntStats } from 'node:fs';
-import { checkAbort, digest, identity, isStatRecord, sameStat, statKey, statRecord, syncDirectory, type StatRecord } from './paths';
+import { checkAbort, digest, identity, isStatRecord, sameStat, statKey, statRecord, type StatRecord } from './paths';
 import { libraryPartition, readSealedRecord, replaceSealed, storeFolder, storeFor, storesFor } from './app-store';
 
-/** Per-destination cache of verified SHA-256 values, sealed, in the records folder: Libraries/<library>/index.json.
- */
-export const INDEX_PREFIX='photo-importer-index';
-/** Each library's folder of cached records in the store. */
+/** Per-destination cache of verified SHA-256 values, sealed, in the records folder: Libraries/<library>/index.json. */
 export const LIBRARIES='Libraries',INDEX_FILE='index.json';
 const MAX_INDEX_BYTES=256*1024*1024;
 /** Where the index of `root` is read from (every store readers consult) and written to (the store `root` writes to). */

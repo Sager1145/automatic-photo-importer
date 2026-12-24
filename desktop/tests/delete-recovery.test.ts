@@ -8,11 +8,11 @@ import {spawnSync} from 'node:child_process';
 import * as core from '../core/index';
 import {organizeByCopy} from './fixtures/records';
 import {findResidue,cleanResidue} from '../core/residue';
+import {exists} from './fixtures/files';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 const storage=(root:string)=>path.join(root,'Photo Importer Data','Organizations');
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 async function fixture(t:test.TestContext){
  // Inside its own folder: the neighbouring folders are looked at too, and the system temporary folder holds other things.
  const parent=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'delete-recovery-'))),root=path.join(parent,'library');await fs.mkdir(root);

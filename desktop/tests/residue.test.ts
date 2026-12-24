@@ -13,9 +13,11 @@ import {stagePathFor,openReceiptsFor,segmentsFor} from './fixtures/receipts';
 import {journalFolderFor,organizeAs,organizeByCopy} from './fixtures/records';
 import {oldReceipt} from './fixtures/old-records';
 import type {Metadata} from '../shared';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 
 async function base(t:test.TestContext,name:string):Promise<string> {
@@ -25,7 +27,6 @@ async function base(t:test.TestContext,name:string):Promise<string> {
 }
 /** Aborted once `check` holds: a deterministic Stop in the middle of a write. */
 const stopWhen=(check:()=>boolean)=>({get aborted(){try{return check();}catch{return false;}}}) as AbortSignal;
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 const open=async(root:string,rid:string)=>(await openReceiptsFor(root)).has(rid);
 const kindOf=(found:{items:ResidueItem[]},file:string)=>found.items.find(item=>item.path===file)?.kind;
 /** The smallest "._" file macOS writes for a file with no Finder data: a header, empty Finder info, an empty resource fork. */

@@ -14,9 +14,10 @@ import {appendJournalLine,journalFileFor,journalFolderFor,organizeByCopy,pointer
 import {identity} from '../core/paths';
 import {OLD_HIDDEN_FOLDER,OLD_FOLDER,oldJournal,oldPointer,oldReceipt} from './fixtures/old-records';
 import {linkFolder} from './fixtures/os';
+import {planOptions} from './fixtures/plans';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 const OTHER_KEY='another-macs-host-recovery-secret-32bytes';
 

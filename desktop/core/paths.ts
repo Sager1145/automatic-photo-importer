@@ -10,6 +10,7 @@ import { promisify } from 'node:util';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { ownEntry } from './own-entries';
 import { within as withinPath } from '../paths';
+import { errorText } from '../messages';
 // Listed sources (a USB camera) read through the same calls as a card; see source-fs.
 const fs=sourceAware(nodeFs);
 
@@ -112,7 +113,7 @@ export async function syncDirectory(folder:string,options?:{lenient?:boolean}):P
     if(DIRECTORY_SYNC_SUPPORTED)await handle.sync();
   } catch(error){
     if(options?.lenient&&LENIENT_SYNC_CODES.has(code(error)??''))return;
-    throw Object.assign(new Error(`Directory synchronization failed: ${folder}: ${error instanceof Error?error.message:String(error)}`,{cause:error}),{code:code(error)});
+    throw Object.assign(new Error(`Directory synchronization failed: ${folder}: ${errorText(error)}`,{cause:error}),{code:code(error)});
   }
   finally {await handle?.close();}
 }

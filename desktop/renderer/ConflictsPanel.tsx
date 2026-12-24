@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, CircleAlert, CheckCircle2, CopyPlus, FolderOpen, LoaderCircle, Replace, SkipForward, Square, Undo2 } from 'lucide-react';
 import { isLive, type ConflictChoice, type ConflictSummary, type ImportConflict, type Job, type Thumbnail } from '../shared';
 import { useTranslation } from './i18n';
-import { Button, Icon, type Dispatch } from './ui';
+import { Button, DetailRow, Icon, Note, type Dispatch } from './ui';
 import { basename, parentOf } from './paths';
 
 /** Rows shown at first, and added by Show more: an import found again holds thousands. */
@@ -47,7 +47,7 @@ export function ConflictsPanel({ job, act }: { job: Job; act: Dispatch }) {
   const status = bulk && bulkChoiceStatus(summary, bulk.choice);
   const running = isLive(job), progress = summary.progress;
   return <section className="conflicts-panel" data-testid="conflicts-panel" aria-label={t("Same name, same contents")}>
-    <p className="conflicts-title"><Icon icon={CircleAlert} size={14} />{summary.count === 1 ? t("1 file is already in the library with the same name and contents") : t("{count} files are already in the library with the same name and contents", { count: formatNumber(summary.count) })}</p>
+    <Note icon={CircleAlert} className="conflicts-title">{summary.count === 1 ? t("1 file is already in the library with the same name and contents") : t("{count} files are already in the library with the same name and contents", { count: formatNumber(summary.count) })}</Note>
     <p className="conflicts-detail">{running ? t("They are not copied. The import goes on; choose for any of them now, and it is done when the import ends.") : t("They were not copied. Choose for any of them; Overwrite keeps the replaced file in recovery storage until you undo or release it.")}</p>
     <p className="conflicts-counts" data-testid="conflicts-counts">{t("Skip {skip} · Overwrite {overwrite} · Keep both {keep}", { skip: formatNumber(summary.skip), overwrite: formatNumber(summary.overwrite), keep: formatNumber(summary.keep) })}{summary.done > 0 && ` · ${t("{count} done", { count: formatNumber(summary.done) })}`}{summary.failed > 0 && ` · ${t("{count} failed", { count: formatNumber(summary.failed) })}`}</p>
     {summary.applying && <p role="status" data-testid="conflicts-applying"><Icon icon={LoaderCircle} size={14} />{progress?.total ? t("Applying your choices: {completed} of {total}", { completed: formatNumber(progress.completed), total: formatNumber(progress.total) }) : t("Applying your choices…")}</p>}
@@ -93,14 +93,14 @@ function ConflictRow({ item, act, jobId, choose }: { item: ImportConflict; act: 
     {expanded && <div className="conflict-details" data-testid="conflict-details">
       {thumbnail?.src && <img className="conflict-thumbnail" src={thumbnail.src} alt="" />}
       <dl>
-        <div><dt>{t("Incoming file")}</dt><dd>{item.relative}</dd></div>
-        <div><dt>{t("In the library")}</dt><dd>{item.existing}<Button kind="quiet" icon={FolderOpen} aria-label={t("Show in folder")} onClick={() => act({ type: 'reveal', path: item.existing })} /></dd></div>
-        <div><dt>{t("Folder")}</dt><dd>{parentOf(item.existing)}</dd></div>
-        <div><dt>{t("Size")}</dt><dd>{formatBytes(item.size)}</dd></div>
-        {item.captureTimeMs !== undefined && <div><dt>{t("Taken")}</dt><dd>{new Date(item.captureTimeMs).toLocaleString(language)}</dd></div>}
-        {item.camera && <div><dt>{t("Camera")}</dt><dd>{item.camera}</dd></div>}
+        <DetailRow label={t("Incoming file")}>{item.relative}</DetailRow>
+        <DetailRow label={t("In the library")}>{item.existing}<Button kind="quiet" icon={FolderOpen} aria-label={t("Show in folder")} onClick={() => act({ type: 'reveal', path: item.existing })} /></DetailRow>
+        <DetailRow label={t("Folder")}>{parentOf(item.existing)}</DetailRow>
+        <DetailRow label={t("Size")}>{formatBytes(item.size)}</DetailRow>
+        {item.captureTimeMs !== undefined && <DetailRow label={t("Taken")}>{new Date(item.captureTimeMs).toLocaleString(language)}</DetailRow>}
+        {item.camera && <DetailRow label={t("Camera")}>{item.camera}</DetailRow>}
         <div><dt>{t("Checked")}</dt><dd title={item.sha256}>{t("Same size and same SHA-256 ({hash}…)", { hash: item.sha256.slice(0, 12) })}</dd></div>
-        {item.copy && <div><dt>{t("Copy")}</dt><dd>{item.copy}</dd></div>}
+        {item.copy && <DetailRow label={t("Copy")}>{item.copy}</DetailRow>}
       </dl>
       {item.state === 'done' && item.journal && <Button icon={Undo2} data-testid="conflict-undo" title={t("Puts back the library files this overwrite replaced")} onClick={() => act({ type: 'conflictUndo', jobId, journal: item.journal! })}>{t("Undo overwrite")}</Button>}
     </div>}

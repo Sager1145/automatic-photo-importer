@@ -6,11 +6,11 @@ import os from 'node:os';
 import * as core from '../core/index';
 import {endedJournal} from '../core/recovery';
 import {organizeByCopy} from './fixtures/records';
+import {exists} from './fixtures/files';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 const storage=(root:string)=>path.join(root,'Photo Importer Data','Organizations');
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 /** What macOS writes beside a created file or folder on exFAT: a header with no entries (bookkeeping only). */
 const bookkeeping=()=>{const b=Buffer.alloc(4096);b.writeUInt32BE(0x00051607,0);b.writeUInt32BE(0x00020000,4);return b;};
 /** Finder info with a colour label: real user data. */

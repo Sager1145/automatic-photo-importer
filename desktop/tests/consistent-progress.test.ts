@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -15,10 +14,11 @@ import {I18nProvider,createTranslator,languages} from '../renderer/i18n';
 import {ImportDashboard,ImportDesk,LeftoverFiles,Organization,OrganizationRecoveryPanel,OrganizationCard,PlanningProgress,ScanProgress,SidebarSources,SidebarDestinations,ReviewPanel} from '../renderer/RootApp';
 import {progressCount,progressFraction} from '../renderer/progress';
 import type {AppState,Job,Progress} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
+import { planOptions } from './fixtures/plans';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}} as AppState['preferences'];
+const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A006']}) as AppState['preferences'];
 const card={id:'card',name:'Card',path:'/Volumes/CARD',transport:'storage' as const,selected:true,total:128e9,free:40e9};
 const render=(node:ReturnType<typeof createElement>,language:typeof languages[number]='en')=>renderToStaticMarkup(createElement(I18nProvider,{language,children:node}));
 const base:Progress={completed:0,total:1000,bytes:0,totalBytes:10e9,speed:0,file:'A.NEF'};
@@ -66,7 +66,7 @@ const stepsOf=(source:string)=>source.match(/step\?:([^;]+);completed/)![1]!.spl
 
 function stamp(item:Operation,where:'job'|'review'|'misplaced'|'residue'|'recovery'){
  const job:Job={id:'j',source:card,phase:item.phase==='verifying'?'verifying':'copying',errors:[],backup:false,progress:item.at(0)};
- const state:AppState={preferences,sources:[card],jobs:where==='job'?[job]:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()};
+ const state:AppState=appState({preferences,sources:[card],jobs:where==='job'?[job]:[]});
  const tracker=new EtaTracker();let progress=item.at(0);
  for(let second=0;second<=40;second++){
   progress=item.at(second);
@@ -118,7 +118,7 @@ test('every step the renderer knows has a label and a progress mapping',()=>{
 
 const org=(extra:Partial<Job>={}):Job=>({id:'o',source:{id:'library:/Volumes/A006/photobackup',name:'Existing library',path:'/Volumes/A006/photobackup',transport:'folder'},organization:true,phase:'copying',errors:[],backup:false,startedAt:new Date(Date.now()-60000).toISOString(),...extra});
 const listing:Progress={phase:'planning',step:'listing',completed:10,total:0,bytes:1e9,totalBytes:0,speed:0,file:'a/b.jpg',share:.3,fileRate:50,eta:30,startedAt:new Date(0).toISOString()};
-const stateWith=(extra:Partial<AppState>):AppState=>({preferences,sources:[card],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
+const stateWith=(extra:Partial<AppState>):AppState=>appState({preferences,sources:[card],...extra});
 const shared=(html:string)=>(html.match(/data-progress-display/g)??[]).length;
 
 test('every progress location renders the shared ProgressDisplay',()=>{
@@ -231,7 +231,7 @@ test('the destination label shows only with several destinations',()=>{
 
 // ---- backend: the steps after the moves ----------------------------------------------------
 
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 
 test('stashing the duplicates, closing the journal and releasing report their own steps with counts and files',async t=>{

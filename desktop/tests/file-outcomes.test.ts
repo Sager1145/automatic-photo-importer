@@ -11,9 +11,10 @@ import { verifiedOriginals } from '../core/originals';
 import { duplicateStore, dropDuplicateStores, recordPlanDuplicates, type PlanDuplicates } from '../core/duplicates';
 import { identity, posixRelative, statKey } from '../core/paths';
 import type { Metadata, TransferPlan } from '../shared';
+import { planOptions } from './fixtures/plans';
 
 configureOrganizationRecovery('file-outcomes-fixture-host-authentication-secret-32b');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const sony=async():Promise<Metadata>=>({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 const live=async():Promise<Metadata>=>({camera:'iPhone',make:'Apple',date:'2024-02-03T12:00:00Z',fields:{}});
 const bytes=(seed:number,size=5000)=>{const data=Buffer.alloc(size);for(let i=0;i<size;i++)data[i]=(i*7+seed)%251;return data;};

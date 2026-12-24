@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -7,15 +6,15 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {I18nProvider,createTranslator,languages,translationCatalogs} from '../renderer/i18n';
 import {SidebarDestinations,destinationActivity} from '../renderer/RootApp';
 import type {AppState,Job,Progress} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const GB=1e9;
-const preferences={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/BACKUP'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}} as AppState['preferences'];
+const preferences=uiPreferences({destinations:['/Volumes/BACKUP']}) as AppState['preferences'];
 const online=[{path:'/Volumes/BACKUP',available:true,total:2000*GB,free:800*GB}];
 const source=(id:string,name:string)=>({id,name,path:`/Volumes/${name}`,transport:'storage' as const,selected:true,total:128*GB,free:40*GB});
 const progress=(patch:Partial<Progress>={}):Progress=>({phase:'copying',completed:120,total:400,bytes:12*GB,totalBytes:40*GB,speed:150e6,file:'SECRET_NAME.NEF',...patch});
 const job=(id:string,name:string,patch:Partial<Job>={}):Job=>({id,source:source(id,name),phase:'copying',errors:[],backup:false,progress:progress(),eta:600,...patch});
-const stateOf=(patch:Partial<AppState>={}):AppState=>({preferences,sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),destinationStatus:online,...patch});
+const stateOf=(patch:Partial<AppState>={}):AppState=>appState({preferences,destinationStatus:online,...patch});
 const render=(state:AppState,language:typeof languages[number]='en')=>renderToStaticMarkup(createElement(I18nProvider,{language,children:createElement(SidebarDestinations,{state})}));
 const status=(markup:string)=>markup.match(/data-testid="sidebar-destination-status"[^>]*>/)?.[0]??'';
 const kindOf=(state:AppState)=>destinationActivity(state,'/Volumes/BACKUP').kind;

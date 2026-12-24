@@ -2,6 +2,7 @@ import {executeMany,executeReorganization,type FileOutcome,type PausedCopies} fr
 import {destinationEntries,destinationParts,requiredTransferSpace} from './allocation';
 import type {ExecutionIssue,Progress,TransferPlan} from '../shared';
 import {addAppleDoubleReport,emptyAppleDoubleReport} from './appledouble';
+import {errorText} from '../messages';
 
 /** A file's outcome at one destination disk: `destinationSlot` is that destination's place in the plans (its video folder included). */
 export interface DestinationOutcome extends FileOutcome {destinationSlot:number;}
@@ -49,7 +50,7 @@ export async function executeDestinations(plans:TransferPlan[],options:{
   const work=verifying?{files:sum('completed'),bytes:verifiedBytes,totalFiles:total,totalBytes:stagedBytes,...(works.some(item=>item?.publishCopy)?{publishCopy:true}:{})}:{files:sum('completed'),bytes:sum('bytes'),totalFiles:total,totalBytes:pending.reduce((a,b)=>a+b,0),...direct()};
   options.progress(index,{...value,total,totalBytes:pending.reduce((a,b)=>a+b,0),bytes:sum('bytes'),completed:sum('completed'),work},own.reduce((rest,other)=>rest+Math.max(0,pending[other]-latest[other].bytes),0)+(grown?fullWorkspace[index]:workspace[index]));
  };
- const failed=(index:number,error:unknown)=>result.errors.push(`Destination ${index+1}: ${error instanceof Error?error.message:String(error)}`);
+ const failed=(index:number,error:unknown)=>result.errors.push(`Destination ${index+1}: ${errorText(error)}`);
  if(options.reorganize){
   // Library organization always targets one destination.
   for(let index=0;index<plans.length;index++){

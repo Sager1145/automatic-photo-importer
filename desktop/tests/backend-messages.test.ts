@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createElement } from 'react';
@@ -6,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { backendMessages, formatMessage, joined, message, MessageError, savedMessage, text, toMessage } from '../messages';
 import { createTranslator, I18nProvider, languages } from '../renderer/i18n';
 import type { AppState, Job } from '../shared';
-import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
 
 const placeholders = (template: string) => [...template.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
 
@@ -61,10 +60,10 @@ test('history saved as plain strings by earlier versions still loads and renders
 test('the translator accepts backend messages and job details render in the chosen language', async () => {
   const { ImportDesk } = await import('../renderer/RootApp');
   const source = { id: 'card', name: 'Card', path: '/Volumes/Card', transport: 'storage' as const, selected: true };
-  const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/backup'], copyMode: 'single', template: '{year}', mediaLayout: 'flat', videoTemplate: '', unknownRules: {} };
+  const preferences: AppState['preferences'] = uiPreferences({destinations:['/backup']});
   const job: Job = { id: 'j', source, phase: 'copying', detail: message('job.destinationFile', { index: 1, count: 2, file: 'A.NEF' }), errors: [], backup: false };
   for (const language of languages) {
-    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: { preferences: { ...preferences, language }, sources: [source], jobs: [job], history: [], platform: 'darwin', organizeOptions: freshOrganizeOptions() }, act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
+    const markup = renderToStaticMarkup(createElement(I18nProvider, { language, children: createElement(ImportDesk, { state: appState({preferences: { ...preferences, language },sources: [source],jobs: [job]}), act: () => {}, inspect: () => {}, onOrganization: () => {}, onSettings: () => {} }) }));
     assert.ok(markup.includes(createTranslator(language)(job.detail!)), `${language}: localized detail`);
     assert.equal(createTranslator(language)(job.detail!), formatMessage(job.detail!, language));
   }

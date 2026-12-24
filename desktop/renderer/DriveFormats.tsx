@@ -1,11 +1,11 @@
 // Settings › Devices › Drive formats: each connected drive's file system, whether this computer reads and writes it
 // without extra software, and for a format it cannot write, the open-source drivers people can install themselves.
 // The app never downloads or installs a driver; a driver's page opens in the user's browser (main allows only these links).
-import { ExternalLink, HardDrive, Info } from 'lucide-react';
+import { ExternalLink, HardDrive } from 'lucide-react';
 import type { AppState, ConnectedFormat } from '../shared';
 import { driveFormat, driverOptions, formatLabel, FORMAT_TRAITS, nativeAccess, type Access, type DriveFormat, type DriverOption } from '../core/drive-formats';
 import { useTranslation } from './i18n';
-import { Button, CardHeader, Icon, type Dispatch } from './ui';
+import { Button, CardHeader, Note, type Dispatch } from './ui';
 
 /** The formats people bring, in the order the list shows them. */
 const COMMON: DriveFormat[] = ['exfat', 'fat', 'ntfs', 'apfs', 'hfs', 'ext', 'btrfs'];
@@ -53,7 +53,7 @@ export function DriveFormats({ state, act }: { state: AppState; act: Dispatch })
   const accessText = useAccessText();
   const platform = state.platform, drives = state.driveFormats ?? [];
   return <section className="settings-section" data-testid="drive-formats"><CardHeader icon={HardDrive} title={t("Drive formats")} /><div className="settings-section-content">
-    <p className="settings-explanation"><Icon icon={Info} size={14} />{t("exFAT is read and written by macOS, Windows and Linux without extra software: the best format for a drive that moves between them.")}</p>
+    <Note className="settings-explanation">{t("exFAT is read and written by macOS, Windows and Linux without extra software: the best format for a drive that moves between them.")}</Note>
     <h4 className="path-builder-heading">{t("Connected drives")}</h4>
     {drives.length ? <ul className="drive-format-list">{drives.map(drive => <ConnectedDrive key={drive.path} drive={drive} platform={platform} act={act} />)}</ul> : <p className="muted">{t("No drives found.")}</p>}
     <details className="drive-format-all" data-testid="drive-format-all">

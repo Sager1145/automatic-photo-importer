@@ -3,6 +3,7 @@ import {Copy,ExternalLink,FileImage,Files as FilesIcon} from 'lucide-react';
 import {Icon} from '../ui';
 import {useTranslation} from '../i18n';
 import type {CatalogRow} from '../../catalog/types';
+import {stepMenuFocus} from './pointer';
 /** Which formats this row carries: its own (main) file is RAW or JPEG/HEIF, and it may have a paired RAW going with a JPEG/HEIF. */
 export interface RowFormats {hasRaw:boolean;hasRendered:boolean;rawExt?:string;renderedExt?:string;rawFileId?:string;renderedFileId?:string;allFileIds:string[]}
 /** Reads what the row holds: the main file's kind is from `mediaKind`, and `pairedRaw` is the RAW shown with a JPEG/HEIF when the browser combines pairs. */
@@ -27,7 +28,7 @@ export function RowContextMenu({row,formats,x,y,hasCopy,onReveal,onCopy,onClose}
  useEffect(()=>{const node=panel.current;if(!node)return;const rect=node.getBoundingClientRect();const page=document.documentElement;const right=Math.max(8,Math.min(x,page.clientWidth-rect.width-8));const bottom=Math.max(8,Math.min(y,page.clientHeight-rect.height-8));node.style.left=`${right}px`;node.style.top=`${bottom}px`;},[x,y]);
  const copyLabels={raw:t('Copy RAW'),rendered:formats.renderedExt?.toLowerCase()==='heic'||formats.renderedExt?.toLowerCase()==='heif'||formats.renderedExt?.toLowerCase()==='hif'?t('Copy HEIF'):t('Copy JPEG'),both:t('Copy both RAW and JPEG')} as const;
  const rawIds=formats.rawFileId?[formats.rawFileId]:[];const renderedIds=formats.renderedFileId?[formats.renderedFileId]:[];const bothIds=formats.allFileIds;
- return <div ref={panel} className="browser-row-menu" data-testid="row-context-menu" role="menu" aria-label={t('Photo actions: {name}',{name:row.name})} style={{position:'fixed',left:x,top:y,zIndex:1000}} onKeyDown={e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();const items=[...e.currentTarget.querySelectorAll<HTMLElement>('button:not(:disabled)')];const at=items.indexOf(document.activeElement as HTMLElement);items[(at+(e.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();}}}>
+ return <div ref={panel} className="browser-row-menu" data-testid="row-context-menu" role="menu" aria-label={t('Photo actions: {name}',{name:row.name})} style={{position:'fixed',left:x,top:y,zIndex:1000}} onKeyDown={e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();stepMenuFocus(e.currentTarget,e.key==='ArrowDown');}}}>
   <button type="button" className="browser-menu-item" role="menuitem" data-testid="row-context-reveal" onClick={()=>{onClose();onReveal(formats.rawFileId??formats.renderedFileId??row.fileId);}}><Icon icon={ExternalLink} size={14}/>{t('Show in file manager')}</button>
   {hasCopy&&formats.hasRaw&&formats.hasRendered&&<><hr/><button type="button" className="browser-menu-item" role="menuitem" data-testid="row-context-copy-both" onClick={()=>{onClose();onCopy(bothIds,'both');}}><Icon icon={FilesIcon} size={14}/>{copyLabels.both}</button></>}
   {hasCopy&&formats.hasRaw&&<button type="button" className="browser-menu-item" role="menuitem" data-testid="row-context-copy-raw" onClick={()=>{onClose();onCopy(rawIds,'raw');}}><Icon icon={FileImage} size={14}/>{copyLabels.raw}{formats.rawExt?<small>{formats.rawExt.toUpperCase()}</small>:null}</button>}

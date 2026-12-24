@@ -1,4 +1,3 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
@@ -13,9 +12,9 @@ import {deleteOriginals} from '../core/originals';
 import {createTranslator,languages} from '../renderer/i18n';
 import {text} from '../messages';
 import type {AppState,Job} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({textScale:1,destinations:['/Volumes/A006']});
 const card={id:'card',name:'Card',path:'/Volumes/Card',transport:'storage' as const};
 const failedJob=():Job=>{
  const job:Job={id:'j1',source:card,phase:'error',errors:[],backup:false,retryable:true};
@@ -23,7 +22,7 @@ const failedJob=():Job=>{
  for(let index=0;index<20;index++)recordIssue(job,{code:'staging-left',severity:'warning',path:`/b/${index}.partial`});
  return job;
 };
-const state=(job:Job):AppState=>({preferences,sources:[card],jobs:[job],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()});
+const state=(job:Job):AppState=>appState({preferences,sources:[card],jobs:[job]});
 const badge=(job:Job)=>rowCounts(buildRows(gatherErrors(state(job))));
 
 test('skipping a group removes it from the badge and the panel, and a job with nothing left becomes complete',()=>{

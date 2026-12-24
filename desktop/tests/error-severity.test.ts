@@ -1,16 +1,15 @@
-import { freshOrganizeOptions } from '../run-policy';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ErrorLog,clearErrors,gatherErrors,severityOf} from '../error-log';
 import {backendMessages,message,text,type MessageKey} from '../messages';
 import type {AppState,Job} from '../shared';
 import {withFigures} from '../core/inventory';
-import { defaultPreferences } from '../preferences';
+import { appState, uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({textScale:1,destinations:['/Volumes/A006']});
 const card={id:'card',name:'Card',path:'/Volumes/Card',transport:'storage' as const};
 const job=(extra:Partial<Job>):Job=>({id:'j1',source:card,phase:'error',errors:[],backup:false,...extra});
-const state=(extra:Partial<AppState>={}):AppState=>({preferences,sources:[card],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
+const state=(extra:Partial<AppState>={}):AppState=>appState({preferences,sources:[card],...extra});
 
 // Message keys that can reach All errors, with their severity. Any other key defaults to an error.
 const warnings:MessageKey[]=['error.userSkipped','inventory.emptyFile','inventory.emptySkipped','inventory.emptyPrimaryFile','inventory.emptyPrimarySkipped'];

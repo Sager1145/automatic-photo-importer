@@ -9,10 +9,11 @@ import * as core from '../core/index';
 import {journalFolderFor,journalFileFor,editJournalLine,organizeByCopy} from './fixtures/records';
 import {DIRECTORY_SYNC_SUPPORTED} from '../core/paths';
 import {linkFolder,needsFileSymlinks} from './fixtures/os';
+import {planOptions} from './fixtures/plans';
 
 async function singlePlan(source:string,root:string,...args:Parameters<typeof core.plan> extends [string,string[],...infer Rest]?Rest:never){return (await core.plan(source,[root],...args)).plans[0]!;}
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 async function fixture(t:test.TestContext) {
  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'organization-recovery-')));

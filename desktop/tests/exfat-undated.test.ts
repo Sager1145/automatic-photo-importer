@@ -7,13 +7,14 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { plan, execute, configureOrganizationRecovery } from '../core/index';
 import type { Metadata } from '../shared';
+import { planOptions } from './fixtures/plans';
 
 // Reported: after a clean import of fake MP4s without a capture date to exFAT, most left their staging
 // file and stage record behind. exFAT rounds times to 10 ms (and creation time to 10 ms), which could
 // defeat the identity cleanup relies on.
 const run=promisify(execFile);
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const undated=async():Promise<Metadata>=>({camera:'Unknown',fields:{}});
 
 test('a clean import of undated videos to exFAT leaves no staging file or receipt behind',async t=>{

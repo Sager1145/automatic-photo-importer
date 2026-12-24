@@ -13,9 +13,11 @@ import {deleteOriginals,type VerifiedOriginal} from '../core/originals';
 import {statKey} from '../core/paths';
 import {identity} from '../core/paths';
 import type {Metadata} from '../shared';
+import { planOptions } from './fixtures/plans';
+import { exists } from './fixtures/files';
 
 configureOrganizationRecovery('skip-safety-fixture-host-authentication-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 const live=async():Promise<Metadata>=>({camera:'iPhone',make:'Apple',date:'2024-02-03T12:00:00Z',fields:{}});
 const bytes=(seed:number,size=5000)=>{const data=Buffer.alloc(size);for(let i=0;i<size;i++)data[i]=(i*7+seed)%251;return data;};
@@ -27,7 +29,6 @@ async function fixture(t:test.TestContext,roots=1){
  const put=async(file:string,data:Buffer)=>{await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,data);return file;};
  return {base,source,root:backups[0]!,backups,put,old:(root:string)=>path.join(root,'2024/202402/Unknown Camera')};
 }
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 
 test('a copy changed between the preflight and the verification is not trusted: the family fails and nothing is published',async t=>{
  const f=await fixture(t),data=bytes(1);

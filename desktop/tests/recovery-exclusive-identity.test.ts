@@ -7,13 +7,14 @@ import {createHash} from 'node:crypto';
 import {syncBuiltinESMExports} from 'node:module';
 import * as core from '../core';
 import {organizeAs} from './fixtures/records';
+import {planOptions} from './fixtures/plans';
 
 // exFAT gives a new file a temporary negative inode until its first data is synchronized. The inode recorded for the
 // empty file is then useless after a crash, so the one seen after the first synchronized chunk is recorded too.
 core.configureOrganizationRecovery('exclusive-identity-host-secret-32bytes');
 const data=Buffer.concat([Buffer.from('precious media prefix\n'),Buffer.alloc(20*1024*1024,165),Buffer.from('\nprecious media suffix')]);
 const hash=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'FixtureCamera',date:'2024-02-03',fields:{}});
 
 test('an exclusive copy records the identity seen after its first synchronized data, so a crashed partial is still recognized as owned',async t=>{

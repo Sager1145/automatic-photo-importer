@@ -13,6 +13,7 @@ import { defaultPreferences, normalizePreferences } from '../preferences';
 import { lockedPreferenceKeys } from '../settings-lock';
 import type { Metadata } from '../shared';
 import { fileSymlinks, linkFolder } from './fixtures/os';
+import { planOptions } from './fixtures/plans';
 
 const run=promisify(execFile);
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
@@ -123,7 +124,7 @@ async function card(t:test.TestContext){
   await fs.writeFile(path.join(source,'DSC_0002.JPG'),Buffer.alloc(120_000,9));
   return source;
 }
-const importOptions={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const importOptions=planOptions();
 
 test('an import on exFAT leaves no ._ file beside the published files',async t=>{
   const mount=await exfat(t);

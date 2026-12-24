@@ -5,6 +5,7 @@ import { executeMany, keepBothDestination, type ExecutionOptions, type FileOutco
 import { beginDuplicateRemoval, type OrganizationEntry } from './recovery';
 import { checkAbort, contained, digest, isAbort, pathKey } from './paths';
 import { log } from '../logger';
+import { errorText } from '../messages';
 
 /** One same-name conflict the user chose to act on. `entry` is the file as the import planned it, its destination the
  * library file that already holds the same bytes (`existing`, SHA-256 `sha256`). */
@@ -12,7 +13,6 @@ export interface ConflictWork {id:string;choice:'keep'|'overwrite';entry:PlanEnt
 /** copy: where the verified copy is (keep). journal: the duplicate removal journal whose Undo puts the replaced file back (overwrite). */
 export interface ConflictOutcome {id:string;ok:boolean;copy?:string;journal?:string;error?:string;}
 
-const failure=(error:unknown)=>error instanceof Error?error.message:String(error);
 
 /** `file` under the name its folder lists it by: on a system that ignores case, a file found as dsc00003.jpg may be listed as
  * DSC00003.JPG, and that is the name shown, set aside and given back. `listings` caches each folder's names (one read per folder). */
@@ -33,7 +33,7 @@ export async function nameOnDisk(file:string,listings=new Map<string,Promise<str
  * Nothing is overwritten or deleted outright; each item's result is reported on its own. */
 export async function applyConflictChoices(work:ConflictWork[],options:{signal?:AbortSignal;onProgress?:(progress:Progress)=>void;execution?:Omit<ExecutionOptions,'onFileOutcome'|'paused'>}={}):Promise<ConflictOutcome[]> {
   const {signal}=options,results=new Map<string,ConflictOutcome>();
-  const fail=(item:ConflictWork,error:unknown)=>{results.set(item.id,{id:item.id,ok:false,error:failure(error)});log('normal','conflicts','failed',{source:item.entry.source,existing:item.existing,choice:item.choice,error:failure(error)});};
+  const fail=(item:ConflictWork,error:unknown)=>{results.set(item.id,{id:item.id,ok:false,error:errorText(error)});log('normal','conflicts','failed',{source:item.entry.source,existing:item.existing,choice:item.choice,error:errorText(error)});};
   // Each file copies under its conflict name, as a family of its own; files of one source and library copy together.
   const copies=new Map<string,{transfer:TransferPlan;items:Map<string,ConflictWork>}>();
   for(let item of work) {

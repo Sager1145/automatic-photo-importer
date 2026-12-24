@@ -9,9 +9,10 @@ import {contained,DIRECTORY_SYNC_SUPPORTED,makeParent,syncParents} from '../core
 import type {Metadata} from '../shared';
 import {configureOrganizationRecovery} from '../core/index';
 import {linkFolder} from './fixtures/os';
+import {planOptions} from './fixtures/plans';
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{}};
+const options=planOptions({layout:'format' as const});
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 
 test('publishing many files into one folder syncs each ancestor folder once, not once per file',async t=>{

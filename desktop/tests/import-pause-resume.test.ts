@@ -10,9 +10,10 @@ import {executeDestinations,type DestinationOutcome} from '../core/destinations'
 import {dropDestinationIndexes} from '../core/destination-index';
 import {JobLedger,PausedCopies,sourcesUnchanged} from '../import-resume';
 import type {Progress,TransferPlan} from '../shared';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('pause-resume-fixture-host-authentication-secret-32b');
-const options={backup:false as const,template:'{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions({template:'{camera}'});
 const camera=async()=>({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 const bytes=(seed:number,size:number)=>{const data=Buffer.alloc(size);for(let i=0;i<size;i+=4096)data[i]=(i/4096+seed)%251;data[0]=seed;return data;};
 const sha=(data:Buffer)=>createHash('sha256').update(data).digest('hex');

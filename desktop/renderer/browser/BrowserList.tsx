@@ -5,6 +5,7 @@ import {useTranslation} from '../i18n';
 import {keyboardIntent,rangeFrom} from './state';
 import {virtualWindow} from '../virtual-window';
 import type {BrowserOption} from './selection';
+import {useMeasured} from './pointer';
 /** A click on a row picks it for the moment (`onPick`: the next click moves the pick, a second click on it lets it go). Each
  * row's checkbox, Ctrl/Command-click and Space check it until it is unchecked (`onCheck`); Shift-click and Shift+arrow, Home or End
  * (with `onExtend`) check the rows from the keyboard cursor to the row, nearest the cursor first. Arrow keys, Home and End move the pick (Ctrl/Command
@@ -18,7 +19,7 @@ export function BrowserList({rows,label,checked=[],picked,checkable=true,onPick,
  // The keyboard cursor follows a row, not a position, so reloads and new pages never move it; the scroll position is only
  // ever changed by the user or to keep the row they moved to with the keyboard in view.
  const [activeKey,setActiveKey]=useState<string>();const [scroll,setScroll]=useState(0),[height,setHeight]=useState(336);
- useEffect(()=>{const node=ref.current;if(!node)return;const update=()=>setHeight(node.clientHeight||336);update();const observer=new ResizeObserver(update);observer.observe(node);return()=>observer.disconnect();},[]);
+ useMeasured(ref,node=>setHeight(node.clientHeight||336));
  const keyed=rows.findIndex(row=>row.key===activeKey),pickedIndex=picked===undefined?-1:rows.findIndex(row=>row.key===picked);const validActive=keyed>=0?keyed:pickedIndex>=0?pickedIndex:Math.max(0,rows.findIndex(row=>checked.includes(row.key)));
  const range=virtualWindow(rows.length,Math.min(scroll,Math.max(0,rows.length*rowHeight-height)),height,rowHeight);
  // A tall column can show more rows than one page holds: keep reading until it is full.

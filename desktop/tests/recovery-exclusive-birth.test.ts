@@ -7,13 +7,14 @@ import {createHash} from 'node:crypto';
 import {syncBuiltinESMExports} from 'node:module';
 import * as core from '../core';
 import {organizeAs} from './fixtures/records';
+import {planOptions} from './fixtures/plans';
 
 // exFAT gives an empty new file a temporary negative inode until its first data is synchronized, while its birth time stays put.
 // A crash before that first data sync leaves a partial whose inode differs from the only recorded (negative) one: it is owned by device and birth time.
 core.configureOrganizationRecovery('exclusive-birth-host-secret-32bytes');
 const data=Buffer.concat([Buffer.from('precious media prefix\n'),Buffer.alloc(20*1024*1024,165),Buffer.from('\nprecious media suffix')]);
 const hash=(bytes:Buffer)=>createHash('sha256').update(bytes).digest('hex');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'FixtureCamera',date:'2024-02-03',fields:{}});
 
 /** Organize with a linkless target whose inode is negative until the first synced data, cut off by an I/O error at that first data sync. `hideBirth` models a journal written before birth times were recorded. */

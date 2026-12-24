@@ -19,12 +19,12 @@ import {parseArgs} from 'node:util';
 import {setTimeout as sleep} from 'node:timers/promises';
 import type {ShutterNote,HistoryEntry,ResourceUse,DuplicateGroup,DuplicateScope,DuplicatesState,Action,AppState,Preferences,Job,Source,SourceCameraInfo,TransferPlan,DestinationStatus,Inventory,Listing,Progress,Review,DestinationSpace,OrganizeOptions,ProblemFile,NoMetadataSummary,DuplicateRemovalPlan,PlanEntry} from './shared';
 import {blockedActions,type GatedAction,type InternalWork} from './gates';
-import {NO_METADATA_LIST_LIMIT,UNKNOWN_FILES_FOLDER,isLive,isRunning,requiredDestinations} from './shared';
+import {NO_METADATA_LIST_LIMIT,countProgress,isLive,isRunning,requiredDestinations} from './shared';
 import {misplacedScope,staleMisplaced,touchedMisplaced} from './misplaced-results';
 import {checkFolderPair,checkFolderSettings,ruleOptions,rulesScope} from './routing-options';
 import {unknownDecision} from './unknown-confirm';
 import {noMetadataFolderName} from './no-metadata';
-import {plan,findMisplaced,placedByEarlierJournals,type PlanProgress,type PlanRequest,type OrganizationProgress,getOrganizationRecovery,listedOnce,resumeOrganization,finalizeOrganization,undoOrganization,deleteOrganizationRecovery,measureOrganizationRecovery,configureOrganizationRecovery,RECOVERY_FOLDER,setMoveObserver} from './core';
+import {plan,findMisplaced,placedByEarlierJournals,type PlanProgress,type PlanRequest,type OrganizationProgress,getOrganizationRecovery,listedOnce,resumeOrganization,finalizeOrganization,undoOrganization,deleteOrganizationRecovery,measureOrganizationRecovery,configureOrganizationRecovery,setMoveObserver} from './core';
 import {settingsLocked,acceptedPreferences} from './settings-lock';
 import {within,isAbort,unlinkEntry,isOwnRealpath,posixRelative,pathKey,syncDirectory} from './core/paths';
 import {siblingOtherFiles} from './core/other-files';
@@ -81,7 +81,7 @@ import {useCameraCheck,CameraDeleteRefused} from './core/camera-guard';
 import {ejectVolume} from './platform/eject';
 import {autoEjectDecision,ejectDone,ejectingSource,ejectSource,offersOriginals,originalsBlocked,originalsVolumeChanged,type EjectDeps,type EjectView} from './source-eject';
 import {measureOriginals,deleteOriginals,verifiedOriginals,libraryDuplicates,plannedLibraryDuplicates,type VerifiedOriginal} from './core/originals';
-import {filePath,formatMessage,joined,message,MessageError,savedMessage,text,toMessage,type Message} from './messages';
+import {filePath,formatMessage,joined,message,MessageError,savedMessage,text,toMessage,type Message,errorText} from './messages';
 import {deferredRefresh} from './deferred-refresh';
 import {configureLogger,activeLogger,log,setLogLevel,withJob} from './logger';
 import {PhaseLog,TopologyLog,ActivityLog,logProgress} from './job-log';
@@ -195,8 +195,6 @@ setMoveObserver((from,reviewed,to,now,action)=>{
 });
 /** A job planning, copying or verifying (or a review being built) needs the drive's file calls: the organization listing gives way to it. */
 const drivesInUse=()=>!!state.busyReview||state.jobs.some(isRunning);
-/** Any job at all on a drive: converting earlier records waits for none to be running. */
-const jobsActive=()=>drivesInUse()||active.size>0||resumingOrganizations.size>0||!!duplicateControl||!!residueControl||!!residueTask;
 let listingControl:AbortController|undefined;
 const recoveryRefresh=deferredRefresh({planning:drivesInUse,run:()=>refreshOrganizations().then(()=>emit()).catch(error=>{state.error=toMessage(error);emit();}).finally(()=>{void releaseIfIdle();})});
 let recoveryScope='';
@@ -494,9 +492,9 @@ async function listOrganizations(signal:AbortSignal){
     const found=await getOrganizationRecovery(location.root,{verifyContents:false,includeEnded:true,signal,onProgress:update=>{
      const share=Math.min(.99,(position+update.share)/locations.length),file=update.file||path.basename(location.root);
      // What the listing is doing now: converting a finished journal, reading a journal's events, or checking its entries.
-     state.organizationRecoveryProgress=update.later?{phase:'planning',step:'later',completed:update.later.done,total:update.later.total,bytes:0,totalBytes:0,share,speed:0,file}
-      :update.read!==undefined?{phase:'planning',step:'records',completed:update.read,total:update.total??0,bytes:0,totalBytes:0,share,speed:0,file}
-      :{phase:'planning',step:'scanning',completed:looked+update.looked,total:0,bytes:0,totalBytes:0,share,speed:0,file};progressEmit();}});byRoot.set(location.root,found);looked+=found.reduce((sum,job)=>sum+job.files,0);
+     state.organizationRecoveryProgress=update.later?countProgress('planning','later',update.later.done,update.later.total,file,{share})
+      :update.read!==undefined?countProgress('planning','records',update.read,update.total??0,file,{share})
+      :countProgress('planning','scanning',looked+update.looked,0,file,{share});progressEmit();}});byRoot.set(location.root,found);looked+=found.reduce((sum,job)=>sum+job.files,0);
     // A folder holding journals can be resumed, rechecked or undone from the list: remember it.
     if(found.length&&!organizationLocations.some(item=>item.root===location.root&&item.volumeId===location.volumeId)){organizationLocations.push({root:location.root,destination:location.destination,volumeId:location.volumeId,...(location.folder?{folder:true}:{})});await save();}
     // The sibling backup folders those journals list are read too, on the same drive.
@@ -541,7 +539,7 @@ async function resumeOrganizationJob(root:string,id:string,kind:'resume'|'finali
  traceJournal(job.id,root,id);
  void settle(withJob(job.id,async()=>{try{
   // Finalize and undo check every entry before changing any, then change them in turn.
-  const stepProgress=(progress:OrganizationProgress)=>{const verifying=progress.step==='checking'||recordSteps.includes(progress.step);job.phase=verifying?'verifying':'copying';job.progress={phase:verifying?'verifying':'copying',step:progress.step,completed:progress.completed,total:progress.total,bytes:0,totalBytes:0,speed:0,file:progress.file};job.detail=recordsDetail(progress)??message(progress.step==='checking'?'job.stepChecking':progress.step==='releasing'?'job.stepReleasing':progress.step==='deleting'?'job.stepDeleting':'job.stepRestoring',{completed:progress.completed,total:progress.total});progressEmit();};
+  const stepProgress=(progress:OrganizationProgress)=>{const verifying=progress.step==='checking'||recordSteps.includes(progress.step);job.phase=verifying?'verifying':'copying';job.progress=countProgress(verifying?'verifying':'copying',progress.step,progress.completed,progress.total,progress.file);job.detail=recordsDetail(progress)??message(progress.step==='checking'?'job.stepChecking':progress.step==='releasing'?'job.stepReleasing':progress.step==='deleting'?'job.stepDeleting':'job.stepRestoring',{completed:progress.completed,total:progress.total});progressEmit();};
   const duplicates=state.organizationRecovery?.find(item=>item.root===root&&item.id===id)?.kind==='duplicates';
   if(kind==='finalize'){const released=await finalizeOrganization(root,id,control.signal,stepProgress);job.phase='complete';job.detail=duplicates?message('job.duplicatesReleased',{count:released.removed,size:{bytes:released.bytes}}):joined(message('job.released',{count:released.removed,size:{bytes:released.bytes}}),released.handedOff>0&&message('job.handedOff',{count:released.handedOff}));addHistory(message(duplicates?'history.duplicatesReleased':'history.organization'),job.detail,'done');}
   else if(kind==='undo'){const undone=await undoOrganization(root,id,control.signal,stepProgress);job.phase='complete';job.detail=duplicates?message('job.duplicatesUndone',{restored:undone.restored}):joined(message('job.undone',{restored:undone.restored,removed:undone.removed}),undone.handedOff>0&&message('job.handedOff',{count:undone.handedOff}));addHistory(message(duplicates?'history.duplicatesUndone':'history.organizationUndone'),job.detail,'done');}
@@ -581,7 +579,6 @@ async function listingOptions(root:string,folders:string[]|undefined,backup:bool
  return {...(hint?{listingHint:hint}:{}),onListed:(files,bytes)=>{void rememberListing(store,root,folders,backup,files,bytes).catch(()=>{/* Only an estimate. */});}};
 }
 /** English text of an error, for reports and dialogs outside the renderer. */
-function errorText(error:unknown){return error instanceof Error?error.message:String(error);}
 function enqueue(source:Source,backup=false,automatic=false){
  const existing=state.jobs.find(j=>j.source.id===source.id&&isLive(j));
  if(existing){if(!automatic)automaticallyQueued.delete(existing.id);return;}
@@ -644,10 +641,10 @@ async function maybeAutoEject(job:Job){
   log('normal','eject','auto-ejected',{name:source.name,path:source.path},job.id);
   addHistory(text(source.name),message('history.autoEjected',{name:source.name}),'done');
  }catch(error){
-  log('normal','eject','auto-eject-failed',{name:source?.name,error:error instanceof Error?error.message:String(error)},job.id);
+  log('normal','eject','auto-eject-failed',{name:source?.name,error:errorText(error)},job.id);
   if(!source)return;
   if(error instanceof MessageError&&(error.key==='error.ejectBusy'||error.key==='error.ejectInUse'||error.key==='error.ejectInProgress'))return skipped(error.key);
-  addHistory(text(source.name),message('history.autoEjectFailed',{name:source.name,error:error instanceof Error?error.message:String(error)}),'attention');
+  addHistory(text(source.name),message('history.autoEjectFailed',{name:source.name,error:errorText(error)}),'attention');
  }
 }
 
@@ -791,7 +788,7 @@ function checkResidue(all:boolean):Promise<void>{
   const roots=await residueRoots();residuePaths=roots;
   // Looking is a share of the folders walked; removing counts the leftovers found. Both show in the settings row.
   const show=(progress:Progress)=>{if(state.residue)state.residue.progress=progress;progressEmit();};
-  const found=await findResidue(roots,{temporary:os.tmpdir(),signal:control.signal,onProgress:scan=>show({phase:'planning',step:'scanning',completed:scan.looked,total:0,bytes:0,totalBytes:0,...(scan.total>0?{share:Math.min(.99,scan.done/scan.total)}:{}),speed:0,file:scan.file})});
+  const found=await findResidue(roots,{temporary:os.tmpdir(),signal:control.signal,onProgress:scan=>show(countProgress('planning','scanning',scan.looked,0,scan.file,scan.total>0?{share:Math.min(.99,scan.done/scan.total)}:{}))});
   // Cleaned when something can go: files beyond the copies kept (automatic cleanup keeps resumable and kept copies, every cleanup recoverable ones), or receipts to close.
   const work=found.files>(all?0:found.resumable.files+found.kept.files)+found.recoverable.files||found.items.some(item=>item.kind==='receipt'&&!!item.rid);
   const {removed,left}=work?await cleanResidue(found,{keepResumable:!all,signal:control.signal,onProgress:(done,total,bytes,totalBytes,file)=>show({phase:'copying',step:'deleting',completed:done,total,bytes,totalBytes,speed:0,file})}):{removed:{files:0,bytes:0},left:found};
@@ -1221,7 +1218,7 @@ async function undoConflicts(job:Job,journal:string):Promise<void>{
  if(book.applying)throw new MessageError('error.busyResume');
  const control=new AbortController();conflictRuns.set(job.id,control);book.applying=true;job.conflicts=book.summary();emit();
  try{
-  const undone=await withJob(job.id,()=>undoOrganization(root,journal,control.signal,progress=>{book.progress={phase:progress.step==='checking'?'verifying':'copying',step:progress.step,completed:progress.completed,total:progress.total,bytes:0,totalBytes:0,speed:0,file:progress.file};job.conflicts=book.summary();progressEmit();}));
+  const undone=await withJob(job.id,()=>undoOrganization(root,journal,control.signal,progress=>{book.progress=countProgress(progress.step==='checking'?'verifying':'copying',progress.step,progress.completed,progress.total,progress.file);job.conflicts=book.summary();progressEmit();}));
   book.undone(journal);log('normal','conflicts','undone',{journal,restored:undone.restored,removed:undone.removed},job.id);
  }finally{
   book.applying=false;book.progress=undefined;if(conflictRuns.get(job.id)===control)conflictRuns.delete(job.id);
@@ -1320,7 +1317,7 @@ async function scanDuplicatesAction(){
   const result=await scanDuplicates(real,{metadata:file=>metadata(file,{details:false}),index:await destinationIndex(real,await identity(real))},{editedFolder:state.preferences.editedFolder,signal:control.signal,onProgress:progress=>{dup.progress=progress;progressEmit();}});
   duplicateGroups=result.groups;duplicateCompanions=result.companions;
   if(result.failures.length){dup.unread={count:result.failures.length,sample:result.failures.slice(0,UNREAD_SAMPLE)};}
-  const placedEarlier=await placedByEarlierJournals(real,control.signal,update=>{dup.progress={phase:'planning',step:'journals',completed:update.read,total:update.total,bytes:0,totalBytes:0,speed:0,file:update.file,journal:{index:update.journal,count:update.journals}};progressEmit();}).catch(()=>new Set<string>());
+  const placedEarlier=await placedByEarlierJournals(real,control.signal,update=>{dup.progress=countProgress('planning','journals',update.read,update.total,update.file,{journal:{index:update.journal,count:update.journals}});progressEmit();}).catch(()=>new Set<string>());
   for(const group of result.groups)for(const file of group.files)if(placedEarlier.has(file.path))file.earlier=true;
   Object.assign(dup,{files:result.files,groups:result.groups.length,scannedAt:new Date().toISOString(),revision:dup.revision+1,status:'ready' as const});
  }catch(error){
@@ -1476,7 +1473,7 @@ async function action(input:Action):Promise<void>{
    // Read-only: what Delete recovery files would remove, shown in its confirmations.
    const {root,id}=input;if(!state.organizationRecovery?.some(item=>item.root===root&&item.id===id))throw new MessageError('error.recoveryListStale');
    state.recoverySize={root,id};emit();
-   try{const size=await measureOrganizationRecovery(root,id,undefined,(files,estimate)=>{if(state.recoverySize?.root===root&&state.recoverySize.id===id){state.recoverySize={root,id,progress:{phase:'planning',step:'measuring',completed:files,total:estimate,share:Math.min(.99,files/Math.max(1,estimate)),bytes:0,totalBytes:0,speed:0,file:''}};progressEmit();}});if(state.recoverySize?.root===root&&state.recoverySize.id===id)state.recoverySize={root,id,...size};}
+   try{const size=await measureOrganizationRecovery(root,id,undefined,(files,estimate)=>{if(state.recoverySize?.root===root&&state.recoverySize.id===id){state.recoverySize={root,id,progress:countProgress('planning','measuring',files,estimate,'',{share:Math.min(.99,files/Math.max(1,estimate))})};progressEmit();}});if(state.recoverySize?.root===root&&state.recoverySize.id===id)state.recoverySize={root,id,...size};}
    catch(error){if(state.recoverySize?.root===root&&state.recoverySize.id===id)state.recoverySize={root,id,error:toMessage(error)};}
    break;
   }

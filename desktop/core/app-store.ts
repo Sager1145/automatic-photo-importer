@@ -408,8 +408,6 @@ export async function storeUnchanged(store:Store):Promise<void>{
  const base=await fs.lstat(store.base,{bigint:true}),folder=await fs.lstat(store.path,{bigint:true});
  if(!base.isDirectory()||base.isSymbolicLink()||base.ino!==store.baseIno||folder.ino!==store.ino||!folder.isDirectory()||folder.isSymbolicLink()||folder.dev!==base.dev||!await isOwnRealpath(store.path))throw new Error(`${APP_DATA_FOLDER} changed; scan again: ${store.path}`);
 }
-/** `file` is inside the store, with no link on the way. */
-export async function inStore(file:string,store:Store):Promise<void>{await contained(file,store.path);}
 /** A private folder inside the store, made if needed (and synchronized into its parent). */
 export async function storeFolder(store:Store,...parts:string[]):Promise<string>{
  let current=store.path;

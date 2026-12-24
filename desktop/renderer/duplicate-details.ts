@@ -1,4 +1,5 @@
 import type { Metadata, Thumbnail } from '../shared';
+import {errorText} from '../messages';
 
 /** One read's result: what it returned, or why it failed. A failure is never stored as an empty success. */
 export type Outcome<T> = { value: T } | { error: string };
@@ -44,7 +45,7 @@ export function createDetailStore(read: DetailReader) {
     generation.flying.add(path);
     const reads = parts.map(part => (read[part](generation.root, path) as Promise<Thumbnail | Metadata>).then(
       value => record(generation, path, part, { value } as Outcome<Thumbnail> | Outcome<Metadata>),
-      (error: unknown) => record(generation, path, part, { error: error instanceof Error ? error.message : String(error) }),
+      (error: unknown) => record(generation, path, part, { error: errorText(error) }),
     ));
     void Promise.all(reads).then(() => { generation.flying.delete(path); active--; pump(); });
   };
