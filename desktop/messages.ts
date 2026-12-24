@@ -195,6 +195,8 @@ export type MessageParam=string|number|Message|Message[]|{bytes:number};
 export interface Message {key:MessageKey;params?:Record<string,MessageParam>;}
 
 export function message(key:MessageKey,params?:Record<string,MessageParam>):Message {return params?{key,params}:{key};}
+/** What any thrown value says. */
+export const errorText=(error:unknown):string=>error instanceof Error?error.message:String(error);
 export function text(value:string):Message {return {key:'text',params:{text:value}};}
 /** Parts of one detail line, joined with " · "; false, 0 and undefined parts are left out. */
 export function joined(...parts:(Message|false|0|undefined)[]):Message {return {key:'text',params:{text:parts.filter((part):part is Message=>!!part)}};}
@@ -225,7 +227,7 @@ function errnoOf(error:unknown):string|undefined{
 }
 export function toMessage(error:unknown):Message {
  if(error instanceof MessageError)return message(error.key,error.params);
- const result=text(error instanceof Error?error.message:String(error)),errno=errnoOf(error);
+ const result=text(errorText(error)),errno=errnoOf(error);
  return errno?{...result,params:{...result.params!,errno}}:result;
 }
 /** A message read from settings.json; earlier versions saved plain English strings. */

@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { MessageError, message, text } from '../messages';
+import { MessageError, message, text, errorText } from '../messages';
 import { code, syncDirectory, syncFile } from '../core/paths';
 
 /** What the probe does to the folder, replaceable in tests (a driver that loses a write, a rename that fails). */
@@ -52,7 +52,7 @@ export async function probeDestination(folder:string,ops:ProbeOps=realOps):Promi
     if(await ops.exists(second))fail('the file is still there after deleting it');
   } catch(error) {
     if(error instanceof MessageError)throw error;
-    fail(error instanceof Error?error.message:String(error));
+    fail(errorText(error));
   } finally {
     // Whatever failed, the probe leaves nothing behind that it can still remove.
     for(const file of [first,second])await ops.remove(file).catch(()=>{});

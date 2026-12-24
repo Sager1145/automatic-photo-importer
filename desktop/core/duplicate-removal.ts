@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import type { DuplicateGroup, DuplicateStrength, Progress } from '../shared';
+import { countProgress } from '../shared';
 import { classify, groupId, type ResolvedGroup } from '../duplicate-rules';
 import { beginDuplicateRemoval, type OrganizationEntry, type ReorganizationResult } from './recovery';
 import { checkAbort, contained, digest, directory, exactStatKey, identity, isAbort, pathKey, posixRelative } from './paths';
@@ -47,7 +48,7 @@ export async function removeDuplicates(rootPath: string, resolved: ResolvedGroup
   const work = resolved.filter(item => item.remove.length && item.keep && item.keep !== 'all');
   const total = work.reduce((sum, item) => sum + item.remove.length, 0);
   let checked = 0;
-  const checking = (file: string) => options.onProgress?.({ phase: 'verifying', step: 'checking', completed: checked, total, bytes: 0, totalBytes: 0, speed: 0, file });
+  const checking = (file: string) => options.onProgress?.(countProgress('verifying','checking',checked,total,file));
   const stat = async (file: string) => { await contained(file, root); const found = await fs.lstat(file, { bigint: true }); return found.isFile() && !found.isSymbolicLink() ? found : undefined; };
   // A file kept in one group is never removed by another, and a group that keeps everything keeps all its files.
   const never = new Set<string>();

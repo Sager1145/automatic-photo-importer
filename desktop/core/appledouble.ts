@@ -7,6 +7,7 @@ import { code, contained, markFolderChanged, sameStat , unlinkEntry } from './pa
 import { log, logDeletion } from '../logger';
 import { DRIVE_MARKER } from './drive-backup';
 import { takeOwn } from './own-entries';
+import { errorText } from '../messages';
 
 /**
  * macOS AppleDouble "._<name>" files. On exFAT, FAT and other volumes without extended attributes, macOS
@@ -105,7 +106,6 @@ export const appleDoubleActivity=(report:AppleDoubleReport)=>report.removed+repo
 
 /** "._" + name, in the same folder; undefined for a name that already is one. */
 export const sidecarOf=(file:string)=>{const name=path.basename(file);return name.startsWith('._')?undefined:path.join(path.dirname(file),'._'+name);};
-const text=(error:unknown)=>error instanceof Error?error.message:String(error);
 export const DS_STORE='.DS_Store';
 /** Every .DS_Store starts with this: a version of 1, then the "Bud1" buddy-allocator magic. */
 const DS_STORE_MAGIC=Buffer.from([0,0,0,1,0x42,0x75,0x64,0x31]);
@@ -126,10 +126,10 @@ export class AppleDoubleCleaner {
     return path.relative(root,path.dirname(file)).split(path.sep).some(part=>this.protectedNames.has(part.toLowerCase()));
   }
   /** A "._" file that could not be judged or removed: it stays. */
-  warn(file:string,error:unknown){log('normal','appledouble','warning',{path:file,code:code(error)??'error',error});if(this.report.warnings.length<MAX_WARNINGS)this.report.warnings.push(`${file}: ${text(error)}`);if(this.report.failures.length<MAX_DETAILS)this.report.failures.push({path:file,detail:text(error)});}
+  warn(file:string,error:unknown){log('normal','appledouble','warning',{path:file,code:code(error)??'error',error});if(this.report.warnings.length<MAX_WARNINGS)this.report.warnings.push(`${file}: ${errorText(error)}`);if(this.report.failures.length<MAX_DETAILS)this.report.failures.push({path:file,detail:errorText(error)});}
   private keep(sidecar:string,why='not provably bookkeeping only'){log('detailed','appledouble','kept',{path:sidecar,reason:why});this.report.kept++;if(this.report.keptFiles.length<MAX_DETAILS)this.report.keptFiles.push(sidecar);}
   /** A folder that could not be read, so its "._" files were not looked at. */
-  warnFolder(folder:string,error:unknown){log('normal','appledouble','folder-warning',{path:folder,code:code(error)??'error',error});this.report.folderWarnings.push(`${folder}: ${text(error)}`);this.report.folderWarnings.splice(MAX_WARNINGS);if(this.report.failures.length<MAX_DETAILS)this.report.failures.push({path:folder,detail:text(error),folder:true});}
+  warnFolder(folder:string,error:unknown){log('normal','appledouble','folder-warning',{path:folder,code:code(error)??'error',error});this.report.folderWarnings.push(`${folder}: ${errorText(error)}`);this.report.folderWarnings.splice(MAX_WARNINGS);if(this.report.failures.length<MAX_DETAILS)this.report.failures.push({path:folder,detail:errorText(error),folder:true});}
   /** Import: call before the file is created. A "._" already there is not ours (an orphan from earlier): it is kept, counted, and never removed by this job. */
   async noteExisting(file:string):Promise<void> {
     const sidecar=sidecarOf(file);

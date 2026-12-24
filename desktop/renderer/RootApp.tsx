@@ -22,7 +22,7 @@ import type { Accent, Action, AppState, Appearance, ConflictNaming, CopyMode, De
 import { basename, commonParent, within } from './paths';
 import { VirtualList } from './virtual-list';
 import { DEFAULT_TEXT_SCALE, OTHER_FILES_SUFFIX, OTHER_FOLDERS, isRunning, requiredDestinations } from '../shared';
-import { filePath, formatMessage, message, text, type Message } from '../messages';
+import { filePath, formatMessage, message, text, type Message, errorText } from '../messages';
 import { formatFolder, layoutFolders, mediaKindForPath } from '../media-formats';
 import { buildTemplate, datePath, editedTemplate, expandTemplate, monthToken, parseTemplate, templateValues, type FolderPath } from '../folder-template';
 import { formatCaptureDateTime, formatExposure, shutterNoteText } from './metadata-display';
@@ -296,7 +296,7 @@ export default function RootApp() {
   useLayoutEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; document.documentElement.dataset.accent = preferences?.accent ?? 'coral'; }, [dark, preferences?.accent]);
   useEffect(() => { document.documentElement.style.setProperty('--text-scale', String(preferences?.textScale ?? DEFAULT_TEXT_SCALE)); }, [preferences?.textScale]);
   const rawAct = useCallback<Dispatch>(action => {
-    window.importer.action(action).then(() => setConnectionError('')).catch(error => setConnectionError(error instanceof Error ? error.message : String(error)));
+    window.importer.action(action).then(() => setConnectionError('')).catch(error => setConnectionError(errorText(error)));
   }, []);
   const act = useCallback<Dispatch>(action => {
     if (action.type === 'cleanResidue') setCleanupOpen(true); else rawAct(action);

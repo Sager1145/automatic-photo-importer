@@ -7,7 +7,7 @@ import { categorize } from './exif-categories';
 import { ExifCategorySections } from './full-exif';
 import { formatCaptureDateTime, formatExposure } from './metadata-display';
 import { useTranslation, type Translator } from './i18n';
-import { message } from '../messages';
+import { message, errorText } from '../messages';
 import { createDetailStore, type FileDetails, type Outcome } from './duplicate-details';
 import { Button, CardHeader, ConfirmSheet, DetailRow, Icon, Note, ReleaseConfirm, Segmented, useTwoStepDelete, type Dispatch } from './ui';
 import { OperationProgress, OrganizationProgress } from './progress';
@@ -203,7 +203,7 @@ export function DuplicatesPage({ state, act }: { state: AppState; act: Dispatch 
       const ids = new Set(list.map(group => group.id));
       setGroups(list); setLoadError('');
       setDecisions(current => Object.fromEntries(Object.entries(current).filter(([id]) => ids.has(id))));
-    }).catch(error => { if (alive) setLoadError(error instanceof Error ? error.message : String(error)); });
+    }).catch(error => { if (alive) setLoadError(errorText(error)); });
     return () => { alive = false; };
   }, [dup.revision, dup.root]);
   useEffect(() => { setPageIndex(0); }, [dup.root, dup.revision, level, filter]);

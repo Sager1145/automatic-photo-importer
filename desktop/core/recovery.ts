@@ -3,6 +3,7 @@ import { constants, type BigIntStats } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { OrganizationRecovery, Progress, TransferPlan } from '../shared';
+import { countProgress } from '../shared';
 export type { OrganizationRecovery } from '../shared';
 import {applyFileTimestamps} from '../platform/file-timestamps';
 import {exclusiveRename} from '../platform/exclusive-rename';
@@ -12,7 +13,7 @@ import { mapPool, streams, STREAMS } from './devices';
 import { hasher } from './hasher';
 import { AppleDoubleCleaner, inspectAppleDouble, APPLEDOUBLE_MAX_BYTES, type AppleDoubleReport } from './appledouble';
 import { appendLines, configureHostKey, hostKeyConfigured, LINE_CAPS, openRegular, openV5, pathSystem, pointerPartition, readLines, recordedPath, renameChecked, requireHostKey, SealError, sealedLine, sealV5, storeFolder, storeFor, storesFor, storeUnchanged, writeNewFile, type Store } from './app-store';
-import { MessageError } from '../messages';
+import { MessageError, errorText } from '../messages';
 import { refuseOldRecords } from './old-records';
 import { driveName } from '../paths';
 import { provable, full as fullStat } from './destination-index';
@@ -378,7 +379,7 @@ async function journalsIn(folder:string,unreadable?:Unreadable[]):Promise<{id:st
    // A journal whose head cannot be read may be this folder's: refused, or (for a listing) reported as it is.
    try{root=(await readJournalHead(found.journal,store.path,false)).header.root;}
    catch(error){
-    const text=error instanceof Error?error.message:String(error),failed=text.startsWith('Recovery journal authentication failed');
+    const text=errorText(error),failed=text.startsWith('Recovery journal authentication failed');
     // A computer the store does not list yet wrote here (docs/shared-records.md): a journal no known key verifies is
     // most likely its, so it is a note, not an error, until that computer joins. Where every writer is listed, a
     // journal that does not verify is damaged or forged: an error. Neither is ever acted on.
@@ -795,7 +796,7 @@ async function supersedePriorOrganizations(m:Manifest,signal?:AbortSignal,onProg
    // already refuses resume, undo and finalize, so its successor is not read here: a successor's
    // folder removed later (a sibling backup folder) must not block organizing this one. The
    // recovery listing, resume, undo and finalize still check that successor in full.
-   const prior=await readManifest(root,id),state=await readEvents(prior,undefined,(completed,total)=>onProgress?.({phase:'verifying',step:'earlier',completed,total,bytes:0,totalBytes:0,speed:0,file:id}),false,signal);
+   const prior=await readManifest(root,id),state=await readEvents(prior,undefined,(completed,total)=>onProgress?.(countProgress('verifying','earlier',completed,total,id)),false,signal);
    // The backup folders that journal was organized together with may hold its live partners.
    folders.push(...prior.libraries??[]);
    // Superseded journals are skipped even if their log shows unfinished work (left by a
@@ -825,7 +826,7 @@ async function supersedePriorOrganizations(m:Manifest,signal?:AbortSignal,onProg
  for(const prior of predecessors){
   checkAbort(signal);
   await locked(lockKey(prior.root,prior.id),async()=>{
-   const state=await readEvents(prior,undefined,(completed,total)=>onProgress?.({phase:'verifying',step:'earlier',completed,total,bytes:0,totalBytes:0,speed:0,file:prior.id}),false,signal);
+   const state=await readEvents(prior,undefined,(completed,total)=>onProgress?.(countProgress('verifying','earlier',completed,total,prior.id)),false,signal);
    if(state.superseded||state.undoComplete){log('detailed','journal','supersession',{prior:prior.id,successor:m.id,decision:'skip',reason:state.superseded?'already superseded':'already undone'});return;}if(unfinished(state)){log('detailed','journal','supersession',{prior:prior.id,successor:m.id,decision:'blocked',reason:'prior organization is unfinished'});throw finish(prior.id);}
    log('detailed','journal','supersession',{prior:prior.id,successor:m.id,decision:'superseded',reason:'prior journal is complete and fully finalized, undone or otherwise finished'});
    await checkpoint(prior,'superseded',undefined,{successor:m.id,...(prior.root!==m.root?{successorRoot:m.root}:{})});
@@ -884,7 +885,7 @@ async function finishMove(entry:Entry,index:number,m:Manifest,state:JournalState
    // A partly applied date still leaves the same inode; record what is there now.
    const now=await handle.stat({bigint:true});
    if(!state.dated.get(index)?.has(String(now.mtimeNs)))await remember('timed',now);
-   note(`${path.basename(entry.destination)}: ${error instanceof Error?error.message:String(error)}`);
+   note(`${path.basename(entry.destination)}: ${errorText(error)}`);
   }
  } finally { await handle.close();if(final)observedMove(entry.source,entry.stat,entry.destination,final,m.kind==='duplicates'?'duplicateRemoval':'organize'); }
 }
@@ -953,7 +954,7 @@ async function relocate(entry:Entry,index:number,m:Manifest,state:JournalState,n
 const verifiedPasses=new Map<string,Map<number,string>>();
 async function run(m:Manifest,signal?:AbortSignal,onProgress?:(progress:Progress)=>void,options:{full?:boolean;appleDouble?:AppleDoubleCleaner}={}):Promise<ReorganizationResult> {
  // A journal written one file per event can hold tens of thousands: its first read reports how many are read.
- const state=await readEvents(m,undefined,(completed,total,name)=>onProgress?.({phase:'verifying',step:'history',completed,total,bytes:0,totalBytes:0,speed:0,file:name??m.id}),true,signal);
+ const state=await readEvents(m,undefined,(completed,total,name)=>onProgress?.(countProgress('verifying','history',completed,total,name??m.id)),true,signal);
  if(state.halfConverted)throw new MessageError('error.oldRecords',{drive:driveName(m.root)});
  if(state.superseded)throw new Error(`Organization ${m.id} was superseded by ${state.superseded}`);
  if(state.undoComplete||state.undone.size||state.undoCopy.size)throw new Error(`Organization ${m.id} was undone`);
@@ -984,12 +985,12 @@ async function run(m:Manifest,signal?:AbortSignal,onProgress?:(progress:Progress
  const progress=(file:string)=>onProgress?.({phase:'copying',step:'moving',completed,total:m.entries.length,bytes,totalBytes,speed:bytes/Math.max((performance.now()-started)/1000,0.001),file,...renames});
  // Verify the whole batch before moving any source, including completed jobs.
  try {
-  await roots(m);await writeSiblingPointers(m);await recordHandOffs(m,state,(completed,total,file)=>onProgress?.({phase:'verifying',step:'later',completed,total,bytes:0,totalBytes:0,speed:0,file}),signal);await supersedePriorOrganizations(m,signal,onProgress,state);
+  await roots(m);await writeSiblingPointers(m);await recordHandOffs(m,state,(completed,total,file)=>onProgress?.(countProgress('verifying','later',completed,total,file)),signal);await supersedePriorOrganizations(m,signal,onProgress,state);
   // Moves cannot wait for a later check: confirm every file that will move, by stat
   // only, before the first one does. Any change stops the run with nothing moved.
   if(m.strategy==='rename')for(const [index,entry] of m.entries.entries()){
    checkAbort(signal);
-   onProgress?.({phase:'verifying',step:'confirming',completed:index+1,total:m.entries.length,bytes:0,totalBytes:0,speed:0,file:path.basename(entry.source),renames:true});
+   onProgress?.(countProgress('verifying','confirming',index+1,m.entries.length,path.basename(entry.source),{renames:true}));
    if(!entry.move||state.handedOff.has(index)||state.renamed.has(index)||state.renameIntent.has(index)||state.fallback.has(index)||state.finalizing.has(index)||state.slots.get(index)?.length)continue;
    await parents(entry,m);await validateOriginal(entry.source,entry,m.source,false,signal,false);
   }
@@ -1066,7 +1067,7 @@ async function run(m:Manifest,signal?:AbortSignal,onProgress?:(progress:Progress
   for(const [index,entry] of m.entries.entries()){if(!entry.replace||state.replaced.has(index)||state.handedOff.has(index))continue;checkAbort(signal);await replaceKept(entry,index,m,state,signal,proofs);}
   // Closing the journal, then the emptied folders: each counted, the journal last.
   const emptied=emptiable(m,state.finalized),folders=emptied.size;
-  const tidy=(done:number,file:string)=>onProgress?.({phase:'copying',step:'tidying',completed:done,total:folders+1,bytes:0,totalBytes:0,speed:0,file,renames:true});
+  const tidy=(done:number,file:string)=>onProgress?.(countProgress('copying','tidying',done,folders+1,file,{renames:true}));
   tidy(0,'');
   await checkpoint(m,'complete');completedRun=true;
   // The organization is complete: what follows can only add warnings. The "._" files already in the folders this
@@ -1084,7 +1085,7 @@ async function run(m:Manifest,signal?:AbortSignal,onProgress?:(progress:Progress
    for(const [folder,scope] of touched)scoped.set(scope,[...(scoped.get(scope)??[]),folder]);
    let looked=0;
    try{
-    for(const [scope,folders] of scoped)await sidecars.sweep(scope,folders,signal,(_done,folder)=>{looked++;onProgress?.({phase:'copying',step:'tidying',completed:looked,total,bytes:0,totalBytes:0,speed:0,file:path.basename(folder),renames:true});});
+    for(const [scope,folders] of scoped)await sidecars.sweep(scope,folders,signal,(_done,folder)=>{looked++;onProgress?.(countProgress('copying','tidying',looked,total,path.basename(folder),{renames:true}));});
    }catch(error){if(isAbort(error))throw error;sidecars.warnFolder(m.root,error);}
    // The library's own "._", beside it in the folder above.
    for(const folder of new Set([m.root,m.source]))await sidecars.besideFolder(folder);
@@ -1100,11 +1101,11 @@ async function run(m:Manifest,signal?:AbortSignal,onProgress?:(progress:Progress
   // the folders earlier versions kept them in. A folder at a time, so a large store shows its progress.
   if(sidecars){
    let looked=0;const records=[where(m).store.path,...[RECOVERY_FOLDER,LEGACY_RECOVERY_FOLDER].map(name=>path.join(m.root,name))];
-   for(const folder of new Set(records))await sidecars.records(folder,signal,(_done,at)=>{looked++;onProgress?.({phase:'copying',step:'tidying',completed:looked,total:looked+1,bytes:0,totalBytes:0,speed:0,file:path.basename(at),renames:true});});
+   for(const folder of new Set(records))await sidecars.records(folder,signal,(_done,at)=>{looked++;onProgress?.(countProgress('copying','tidying',looked,looked+1,path.basename(at),{renames:true}));});
   }
   if(folders)checkAbort(signal);
   tidy(folders+1,'journal');
- }catch(error){if(isAbort(error))throw error;result.errors.push(error instanceof Error?error.message:String(error));}
+ }catch(error){if(isAbort(error))throw error;result.errors.push(errorText(error));}
  // A clean pass becomes the reference for the next recheck in this session.
  if(!result.errors.length)verifiedPasses.set(passKey,new Map([...(options.full?[]:verified),...passed]));
  if(undated.length)result.notes=[`${undated.length} moved files kept their original dates because the drive could not store their capture dates.`,...undated.slice(0,20)];
@@ -1155,10 +1156,10 @@ export async function beginOrganization(transfer:TransferPlan,entries:Organizati
  // Release re-verifies every destination by checksum before removing a kept original.
  if(options.releaseDuplicates&&result.errors.length===0&&result.retained>0){
   try{
-   const released=await finalizeOrganization(transfer.root,manifest.id,signal,step=>onProgress?.({phase:step.step==='checking'?'verifying':'copying',step:step.step,completed:step.completed,total:step.total,bytes:0,totalBytes:0,speed:0,file:step.file,renames:true}));
+   const released=await finalizeOrganization(transfer.root,manifest.id,signal,step=>onProgress?.(countProgress(step.step==='checking'?'verifying':'copying',step.step,step.completed,step.total,step.file,{renames:true})));
    result.released=released.removed;result.releasedBytes=released.bytes;
    result.retained=Math.max(0,result.retained-released.removed);result.retainedBytes=Math.max(0,result.retainedBytes-released.bytes);
-  }catch(error){if(isAbort(error))throw error;result.errors.push(error instanceof Error?error.message:String(error));}
+  }catch(error){if(isAbort(error))throw error;result.errors.push(errorText(error));}
  }
  return result;
 }
@@ -1286,7 +1287,7 @@ export async function getOrganizationRecovery(root:string,options:{verifyContent
    }
    if(all&&state.complete)job.status='complete';
    job.finalizable=job.status==='complete'&&job.retainedFiles!>0&&!state.finalizing.size;
-  }catch(error){if(isAbort(error))throw error;job.error=error instanceof Error?error.message:String(error);}
+  }catch(error){if(isAbort(error))throw error;job.error=errorText(error);}
   jobs.push(job);
  }
  return jobs;
@@ -1688,7 +1689,7 @@ async function dependents(m:Manifest,onLater?:(done:number,total:number,file:str
  let done=0,found=0;onLater?.(done,found,m.root);const names:string[]=[],folders=[...new Set([m.root,...pointerFolders(m),...await neighbourFolders(m.root)])];
  onLater?.(done,found,m.root);
  for(const {store,file} of await pointersIn(m.root).catch(()=>[])){onLater?.(done,found,file);const pointed=await siblingPointer(m.root,file,store.path).catch(()=>undefined);if(pointed&&!folders.includes(pointed))folders.push(pointed);}
- const unreadable=(id:string,folder:string,error:unknown)=>new Error(`Organization ${id} in ${folder} cannot be read, so it is not known whether it still relies on this one; nothing was deleted (${error instanceof Error?error.message:String(error)})`);
+ const unreadable=(id:string,folder:string,error:unknown)=>new Error(`Organization ${id} in ${folder} cannot be read, so it is not known whether it still relies on this one; nothing was deleted (${errorText(error)})`);
  for(let position=0;position<folders.length;position++){
   const folder=folders[position]!;
   // A folder that is itself a link can never get a notice, so it never refuses (a real folder reached through a linked parent does).

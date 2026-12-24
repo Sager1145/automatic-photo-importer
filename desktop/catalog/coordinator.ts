@@ -12,6 +12,7 @@ import {mediaKindForPath} from '../media-formats';
 import type {Listing,Metadata} from '../shared';
 import type {Catalog,CatalogLibrary,CatalogRecord,CatalogScanEvent,CatalogStat,CatalogStatus,CatalogMoveEvent,CatalogChange} from './types';
 import {catalogNameSortKey,catalogValues} from './values';
+import {errorText} from '../messages';
 export const CATALOG_METADATA_VERSION=1;
 /** Reads in flight during indexing: the check concurrency. They sit in the background lane, so user-facing reads never wait behind them and an abort drops them. */
 export const CATALOG_READS=CHECK_CONCURRENCY;
@@ -87,7 +88,7 @@ export class CatalogCoordinator {
   catch(error){
    // The one place a failed catalog becomes a status: the last known counts when there are any, honestly
    // marked error+dirty with the failure named — never a silent zeroed library from an RPC layer below.
-   const binding=this.bindings.get(id),message=error instanceof Error?error.message:String(error);
+   const binding=this.bindings.get(id),message=errorText(error);
    base=cached?.status??{libraryId:id,online:binding?.library.online??false,revision:0,dirty:true,state:'error',progress:{discovered:0,read:0,failed:0},total:0,checked:0,misplaced:0,unclassifiable:0,unchecked:0};
    return {...base,...state,dirty:true,state:'error',error:message};
   }
@@ -252,7 +253,7 @@ export class CatalogCoordinator {
     // Concurrent reads let the metadata layer gather its multi-file requests; finish order does not matter.
     await mapPool(prepared.filter(item=>!item.cached),CATALOG_READS,async({file,record,before})=>{signal.throwIfAborted();let info:Metadata|undefined;
      try{info=await this.deps.metadata(file.path,{background:true,signal});signal.throwIfAborted();if(!sameFile(before,await fs.lstat(file.path,{bigint:true}))){partial=true;note('changed',file.path);this.dirty.add(id);info=undefined;}}
-     catch(error){if(signal.aborted)throw error;info={fields:{Error:error instanceof Error?error.message:String(error)}};progress.failed++;}
+     catch(error){if(signal.aborted)throw error;info={fields:{Error:errorText(error)}};progress.failed++;}
      await finish(file,record,info);
     },signal);
     await flusher.flush();
@@ -267,7 +268,7 @@ export class CatalogCoordinator {
    for(let offset=0;offset<records.length;offset+=500){signal.throwIfAborted();await this.catalog.ingest(run,records.slice(offset,offset+500));}
    if(!await this.valid(binding))throw new Error('Library identity changed.');
    if(partial)this.deps.warning?.(new Error(`Library scan ended partial (inventory ${why.inventory}, skipped ${why.skipped}, changed during read ${why.changed}): ${why.sample.join('; ')}`),id);await this.catalog.endScan(run,partial?'partial':'complete');completed=true;if(!partial)this.dirty.delete(id);else this.dirty.add(id);this.states.set(id,{state:'idle',progress});
-  }catch(error){this.dirty.add(id);this.states.set(id,{state:signal.aborted?'paused':'error',progress,...(signal.aborted?{}:{error:error instanceof Error?error.message:String(error)})});if(!signal.aborted)this.deps.warning?.(error,id);}
+  }catch(error){this.dirty.add(id);this.states.set(id,{state:signal.aborted?'paused':'error',progress,...(signal.aborted?{}:{error:errorText(error)})});if(!signal.aborted)this.deps.warning?.(error,id);}
   finally{await flusher?.stop();if(run&&!completed)await this.catalog.endScan(run,signal.aborted?'cancelled':'partial').catch(error=>this.deps.warning?.(error,id));}
  }
 }
