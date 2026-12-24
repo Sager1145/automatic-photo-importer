@@ -6,7 +6,7 @@ import {randomUUID} from 'node:crypto';
 import type {PlanEntry,TransferPlan} from '../shared';
 import {MessageError} from '../messages';
 import {appendLines,holdLog,LINE_CAPS,openRegular,openV5,readLines,sealedLine,storeFolder,storeFor,storesFor,storeUnchanged,type Store} from './app-store';
-import {checkAbort,closeHandles,code,contained,identity,isAbort,maybeLstat,readdirIfPresent,regularHandle,regularHandles,rootUnchanged,sameBirth,sameStat,statRecord,rebaseDevice,unlinkEntry,type StatRecord} from './paths';
+import {checkAbort,closeHandles,code,contained,identity,isAbort,maybeLstat,readdirIfPresent,regularHandles,rootUnchanged,sameBirth,sameStat,statRecord,rebaseDevice,unlinkEntry,type StatRecord} from './paths';
 import {currentJob,log,logDeletion} from '../logger';
 import {noteRoot} from './run-trace';
 // A partial's source may be a USB camera's file (source-fs).

@@ -317,20 +317,6 @@ async function requireMountedRoot(target:string):Promise<void> {
     if(match)try{await stat(match[0]);}catch{throw new Error('The destination volume is not mounted or available.');}
   }
 }
-/** A backed-up drive or folder is identified by its volume UUID and the folder inside it. A
- * volume without one is known only by its path, which other disks reuse, so it is reported
- * unstable and must not authorize mirror moves. */
-export function driveIdentity(resolved:string, volume?:Pick<MountedVolume,'path'|'volumeId'>):{identity:string;stable:boolean} {
-  const id=volume?.volumeId;
-  if(!volume || !id) return {identity:`path:${resolved}`,stable:false};
-  return {identity:`volume:${id}:${path.relative(volume.path,resolved).split(path.sep).join('/')}`,stable:true};
-}
-export async function backupDriveIdentity(target:string, volumes?:MountedVolume[]):Promise<{identity:string;stable:boolean}> {
-  const resolved=await realpath(target);
-  let volume:MountedVolume|undefined;
-  try {volume=volumeOf(volumes??await mountedVolumes(),resolved);} catch {}
-  return driveIdentity(resolved,volume);
-}
 /** Total and free space of the volume a folder lives on (the one statfs computation); empty when it cannot be read. */
 export async function folderCapacity(folder:string):Promise<{total?:number;free?:number}> {
   try {const capacity=await statfs(folder);return {total:Number(capacity.bsize)*Number(capacity.blocks),free:Number(capacity.bsize)*Number(capacity.bavail)};}

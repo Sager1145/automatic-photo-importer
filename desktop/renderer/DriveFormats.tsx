@@ -1,7 +1,7 @@
 // Settings › Devices › Drive formats: each connected drive's file system, whether this computer reads and writes it
 // without extra software, and for a format it cannot write, the open-source drivers people can install themselves.
 // The app never downloads or installs a driver; a driver's page opens in the user's browser (main allows only these links).
-import { ExternalLink, HardDrive, Info } from 'lucide-react';
+import { ExternalLink, HardDrive } from 'lucide-react';
 import type { AppState, ConnectedFormat } from '../shared';
 import { driveFormat, driverOptions, formatLabel, FORMAT_TRAITS, nativeAccess, type Access, type DriveFormat, type DriverOption } from '../core/drive-formats';
 import { useTranslation } from './i18n';

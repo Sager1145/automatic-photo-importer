@@ -1724,7 +1724,7 @@ export function DestinationBay({ state, act, onLibrary, configure = false }: { o
 
 /** The Import desk's destinations: one compact line each. The folder layout check starts here while a destination has no result, and details live in Library. */
 export function DestinationStrip({ state, act, onSettings, onLibrary }: { state: AppState; act: Dispatch; onSettings?: () => void; onLibrary?: () => void }) {
-  const { t, formatNumber, formatBytes } = useTranslation();
+  const { t, formatNumber } = useTranslation();
   const { preferences } = state;
   const queuedOrganization = state.jobs.some(job => job.organization && job.phase === 'queued');
   return <aside className="destination-strip" aria-labelledby="destination-heading"><div className="section-heading"><h2 id="destination-heading">{t("Destinations")}</h2><Icon icon={HardDrive} size={19} /></div><div className="destination-panel"><div className="copy-policy destination-strip-policy"><div className="copy-policy-summary"><strong>{t("Copy policy")}</strong><span>{copyPolicies(t)[preferences.copyMode]}</span></div>{onSettings && <Button kind="quiet" icon={Settings2} onClick={onSettings}>{t("Change")}</Button>}</div>{Array.from({ length: requiredDestinations(preferences) }, (_, index) => {

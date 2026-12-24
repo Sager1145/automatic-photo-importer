@@ -102,7 +102,6 @@ export function addAppleDoubleReport(total:AppleDoubleReport,part:AppleDoubleRep
   for(const file of part.keptFiles)if(total.keptFiles.length<MAX_DETAILS)total.keptFiles.push(file);
   for(const failure of part.failures)if(total.failures.length<MAX_DETAILS)total.failures.push(failure);
 }
-export const appleDoubleActivity=(report:AppleDoubleReport)=>report.removed+report.kept+report.orphans+(report.dsStore??0)+report.warnings.length+report.folderWarnings.length>0;
 
 /** "._" + name, in the same folder; undefined for a name that already is one. */
 export const sidecarOf=(file:string)=>{const name=path.basename(file);return name.startsWith('._')?undefined:path.join(path.dirname(file),'._'+name);};

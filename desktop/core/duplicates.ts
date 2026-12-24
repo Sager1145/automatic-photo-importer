@@ -1,6 +1,5 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { randomUUID } from 'node:crypto';
 import type { BigIntStats } from 'node:fs';
 import type { DuplicateExif, DuplicateFile, DuplicateGroup, InventoryFile, MediaKind, Metadata, Progress } from '../shared';
 import { buildGroups, candidates } from '../duplicate-rules';
@@ -10,7 +9,7 @@ import { listingEstimate } from '../listing-estimate';
 import { DRIVE_BACKUPS } from './drive-backup';
 import { APP_DATA_FOLDER, LEGACY_RECOVERY_FOLDER, RECOVERY_FOLDER } from './legacy-names';
 import { PROBLEM_FILES_FOLDER, countProgress } from '../shared';
-import { code, directory, isAbort, identity, isStatRecord, posixRelative, statKey, statRecord, syncDirectory, within, type StatRecord } from './paths';
+import { code, directory, isAbort, identity, isStatRecord, posixRelative, statKey, statRecord, within, type StatRecord } from './paths';
 import { loadRootRecord, RootRecordWriter, provablySame } from './destination-index';
 import { toMessage, type Message } from '../messages';
 import type { DestinationIndex } from './destination-index';

@@ -24,7 +24,7 @@ import {misplacedScope,staleMisplaced,touchedMisplaced} from './misplaced-result
 import {checkFolderPair,checkFolderSettings,ruleOptions,rulesScope} from './routing-options';
 import {unknownDecision} from './unknown-confirm';
 import {noMetadataFolderName} from './no-metadata';
-import {plan,findMisplaced,placedByEarlierJournals,type PlanProgress,type PlanRequest,type OrganizationProgress,getOrganizationRecovery,listedOnce,resumeOrganization,finalizeOrganization,undoOrganization,deleteOrganizationRecovery,measureOrganizationRecovery,configureOrganizationRecovery,RECOVERY_FOLDER,setMoveObserver} from './core';
+import {plan,findMisplaced,placedByEarlierJournals,type PlanProgress,type PlanRequest,type OrganizationProgress,getOrganizationRecovery,listedOnce,resumeOrganization,finalizeOrganization,undoOrganization,deleteOrganizationRecovery,measureOrganizationRecovery,configureOrganizationRecovery,setMoveObserver} from './core';
 import {settingsLocked,acceptedPreferences} from './settings-lock';
 import {within,isAbort,unlinkEntry,isOwnRealpath,posixRelative,pathKey,syncDirectory} from './core/paths';
 import {siblingOtherFiles} from './core/other-files';
@@ -195,8 +195,6 @@ setMoveObserver((from,reviewed,to,now,action)=>{
 });
 /** A job planning, copying or verifying (or a review being built) needs the drive's file calls: the organization listing gives way to it. */
 const drivesInUse=()=>!!state.busyReview||state.jobs.some(isRunning);
-/** Any job at all on a drive: converting earlier records waits for none to be running. */
-const jobsActive=()=>drivesInUse()||active.size>0||resumingOrganizations.size>0||!!duplicateControl||!!residueControl||!!residueTask;
 let listingControl:AbortController|undefined;
 const recoveryRefresh=deferredRefresh({planning:drivesInUse,run:()=>refreshOrganizations().then(()=>emit()).catch(error=>{state.error=toMessage(error);emit();}).finally(()=>{void releaseIfIdle();})});
 let recoveryScope='';

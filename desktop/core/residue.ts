@@ -4,7 +4,7 @@ import type { BigIntStats, Dirent } from 'node:fs';
 import { APP_DATA_FOLDER, storesFor, storeUnchanged, type Store } from './app-store';
 import { APPLEDOUBLE_MAX_BYTES, inspectAppleDouble } from './appledouble';
 import { assessReceipt, closeReceipts, IMPORTS, openReceipts, readSegment, receiptSegments, removeSegmentIfDone, STAGING, stagePattern as stageName } from './import-recovery';
-import { deleteOrganizationRecovery, deletingPattern, endedJournal, isRecoveryName, journalTerminal, ORGANIZATIONS, POINTERS, removeTree, storeJournals, storePointerLeftover } from './recovery';
+import { deleteOrganizationRecovery, deletingPattern, endedJournal, journalTerminal, ORGANIZATIONS, POINTERS, removeTree, storeJournals, storePointerLeftover } from './recovery';
 import { log, logDeletion } from '../logger';
 import { LIBRARIES } from './destination-index';
 import { checkAbort, code, contained, digest, isAbort, maybeLstat, sameStat , unlinkEntry, rmdirEntry } from './paths';

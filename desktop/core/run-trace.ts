@@ -14,7 +14,6 @@ export function traceTemporary(job:string,folder:string):void{add(traceOf(job).t
 /** The same, for the job whose work is running now; nothing outside a job. */
 export function noteRoot(root:string):void{const job=currentJob();if(job)traceRoot(job,root);}
 export function noteJournal(root:string,id:string):void{const job=currentJob();if(job)traceJournal(job,root,id);}
-export function noteTemporary(folder:string):void{const job=currentJob();if(job)traceTemporary(job,folder);}
 export function runTrace(job:string):RunTrace|undefined{const trace=traces.get(job);return trace&&{roots:[...trace.roots],journals:[...trace.journals],temporary:[...trace.temporary]};}
 /** Jobs no longer listed leave nothing to clean up from here. */
 export function forgetTraces(keep:(job:string)=>boolean):void{for(const job of [...traces.keys()])if(!keep(job))traces.delete(job);}
