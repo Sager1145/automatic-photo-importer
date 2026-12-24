@@ -8,6 +8,7 @@ import {ColumnError} from './FacetColumn';
 import {ColumnCheckAll} from './ColumnCheckAll';
 import {LightroomDrag,dragRequestFor} from './LightroomDrag';
 import {readRowFormats,RowContextMenu} from './RowContextMenu';
+import {followPointer,useMeasured} from './pointer';
 import type {BrowserAPI} from './api';
 import {clampPreviewWidth,maxPreviewWidth,minPreviewWidth} from './configuration';
 /** The preview's default width beside the list: about a third of the room, within 250–380 px. */
@@ -20,7 +21,7 @@ export function ResultsPane({state,dispatch,files,api,libraryId,online,query,rev
  const {t,formatNumber}=useTranslation();
  // The body's width is measured (never the panes), so the preview's width can leave the list its minimum.
  const body=useRef<HTMLDivElement>(null);const [room,setRoom]=useState<number>();
- useEffect(()=>{const node=body.current;if(!node||typeof ResizeObserver==='undefined')return;const update=()=>setRoom(node.clientWidth||undefined);update();const observer=new ResizeObserver(update);observer.observe(node);return()=>observer.disconnect();},[]);
+ useMeasured(body,node=>setRoom(node.clientWidth||undefined));
  const widest=room===undefined?undefined:clampPreviewWidth(maxPreviewWidth,room),shownWidth=room===undefined?undefined:previewLarge?widest:clampPreviewWidth(previewWidth??defaultPreviewWidth(room),room);const total=files.total??0;const chosen=effectiveFiles(state),count=fileSelectionCount(chosen,total),checked=fileSelectionCount(state.files,total);
  const rowsByKey=new Map(files.rows.map(r=>[r.fileId,r]));
  // The row's own menu and a small transient note of the last Copy/Reveal action, so the user knows it ran without a dialog.
@@ -47,5 +48,5 @@ export function ResultsPane({state,dispatch,files,api,libraryId,online,query,rev
 /** The divider between the list and the preview: drag it, or use Left (wider preview) and Right on it; double-click restores the default. */
 function PreviewResize({width,max,onResize}:{width?:number;max:number;onResize:(width:number|undefined)=>void}){
  const {t}=useTranslation();const clamp=(value:number)=>Math.round(Math.max(minPreviewWidth,Math.min(max,value)));const current=(node:HTMLElement)=>width??node.nextElementSibling?.getBoundingClientRect().width??minPreviewWidth;
- return <div className="browser-preview-resize" role="separator" aria-orientation="vertical" aria-label={t('Preview width')} title={t('Drag or use the arrow keys to resize the preview. Double-click restores the default width.')} aria-valuemin={minPreviewWidth} aria-valuemax={Math.round(max)} aria-valuenow={width===undefined?undefined:Math.round(width)} tabIndex={0} onDoubleClick={()=>onResize(undefined)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();onResize(clamp(current(e.currentTarget)+(e.key==='ArrowLeft'?20:-20)));}}} onPointerDown={e=>{e.preventDefault();const start=e.clientX,from=current(e.currentTarget);const move=(event:PointerEvent)=>onResize(clamp(from-(event.clientX-start)));const end=()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);};window.addEventListener('pointermove',move);window.addEventListener('pointerup',end,{once:true});}}><span/></div>;
+ return <div className="browser-preview-resize" role="separator" aria-orientation="vertical" aria-label={t('Preview width')} title={t('Drag or use the arrow keys to resize the preview. Double-click restores the default width.')} aria-valuemin={minPreviewWidth} aria-valuemax={Math.round(max)} aria-valuenow={width===undefined?undefined:Math.round(width)} tabIndex={0} onDoubleClick={()=>onResize(undefined)} onKeyDown={e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();e.stopPropagation();onResize(clamp(current(e.currentTarget)+(e.key==='ArrowLeft'?20:-20)));}}} onPointerDown={e=>{const from=current(e.currentTarget);followPointer(e,x=>onResize(clamp(from-x)));}}><span/></div>;
 }

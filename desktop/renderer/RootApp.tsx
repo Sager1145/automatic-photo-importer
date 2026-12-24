@@ -7,7 +7,7 @@ import {driveName,pathOf,type Severity} from '../error-log';
 import {buildRows,rowCounts,type ErrorRow} from '../error-groups';
 import {errorTotal} from '../job-issues';
 import {doneSources, ejectable, sourceInUse} from '../source-eject';
-import { createTranslator, I18nProvider, useTranslation, localeNames, formatNumber as numberIn, formatSpeed } from './i18n';
+import { createTranslator, I18nProvider, useTranslation, localeNames, formatNumber as numberIn, formatSpeed, type Translator } from './i18n';
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   ArrowDownToLine, ArrowRight, ArrowUpRight, Camera, Check, CheckCheck,
@@ -18,7 +18,7 @@ import {
   Save, ScanLine, Ellipsis, Settings2, ShieldCheck, Square, Sun, Trash2, Usb, X, ArrowUpToLine,
   type LucideIcon,
 } from 'lucide-react';
-import type { Accent, Action, AppState, Appearance, ConflictNaming, CopyMode, DestinationSpace, DriveActivity, DriveCameraRecord, Inventory, Job, Language, LogLevel, MediaLayout, Metadata, NoMetadataHandling, Preferences, Progress, Review, Source, SourceCameraInfo } from '../shared';
+import type { Accent, Action, AppState, Appearance, ConflictNaming, CopyMode, DestinationSpace, DestinationStatus, DriveActivity, DriveCameraRecord, Inventory, Job, Language, LogLevel, MediaLayout, Metadata, NoMetadataHandling, Preferences, Progress, Review, Source, SourceCameraInfo } from '../shared';
 import { basename, commonParent, within } from './paths';
 import { VirtualList } from './virtual-list';
 import { DEFAULT_TEXT_SCALE, OTHER_FILES_SUFFIX, OTHER_FOLDERS, isRunning, requiredDestinations } from '../shared';
@@ -36,7 +36,7 @@ import { JobCleanup } from './JobCleanup';
 import { ConflictsPanel } from './ConflictsPanel';
 import { cleanupLocked } from '../job-cleanup';
 import { Button, CardHeader, ConfirmSheet, DetailRow, Icon, Note, ReleaseConfirm, Segmented, Select, animateInterfaceChange, closeMenu, interfaceSettled, interfaceTransition, motionMs, reducedMotion, sheetOrder, showSheet, useAnimatedClose, useDismissableDetails, useTwoStepDelete, type Choice, type Dispatch, type InterfaceChange } from './ui';
-import { EtaHolds, OperationProgress, OrganizationProgress, ProgressDisplay, Speed, allVerified, cardFraction, copyBasis, ended, endedResult, formatEstimate, formatRemaining, jobCount, jobFinished, jobPaused, jobStageLayers, jobTiming, layersOfPlan, progressCount, progressFraction, scaledRange, shownPercent, sourceStepKinds, stagePlan, stepKind, useHeld, type SpeedInput, type StageLayer, type StagePlan, type StepKind } from './progress';
+import { EtaHolds, OperationProgress, OrganizationProgress, ProgressDisplay, Speed, allVerified, cardFraction, copyBasis, ended, endedResult, formatEstimate, formatRemaining, jobCount, jobFinished, jobPaused, jobStageLayers, jobTiming, layersOfPlan, progressCount, progressFraction, scaledRange, shownPercent, sourceStepKinds, stagePlan, stepKind, useHeld, type SpeedInput, type StageLayer, type StagePlan, type StepKind, stoppingText } from './progress';
 import { BrandLogo } from './BrandLogo';
 import { DriveFormats } from './DriveFormats';
 import { markAppReady } from './Boot';
@@ -996,12 +996,17 @@ export function SettingsPage({state,act,busy,requestedCategory,requestKey,onLibr
 
 export function formatWhen(value: string, language: string): string { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date); }
 
+/** Drives Settings keeps by name, newest first, each with one button that forgets it. */
+function DriveList({ title, icon, testId, empty, drives, action, act }: { title: string; icon: LucideIcon; testId: string; empty: string; drives: { id: string; name: string; at: string; note: string; details?: ReactNode }[]; action: { icon: LucideIcon; label: string; name: (drive: string) => string }; act: Dispatch }) {
+  const sorted = [...drives].sort((a, b) => b.at.localeCompare(a.at));
+  return <SettingsSection title={title} icon={icon}>
+    <div className="saved-rules remembered-devices" data-testid={testId}>{sorted.length ? sorted.map(({ id, name, note, details }) => <div key={id}><span className="extension-name">{name}</span><span className="muted">{note}</span><Button kind="quiet" icon={action.icon} aria-label={action.name(name)} onClick={() => forgetDevice(act, id)}>{action.label}</Button>{details}</div>) : <p className="muted">{empty}</p>}</div>
+  </SettingsSection>;
+}
 export function RememberedDrives({ preferences, act }: { preferences: Preferences; act: Dispatch }) {
   const { t, language } = useTranslation();
-  const devices = Object.entries(rememberedDevices(preferences)).sort(([, a], [, b]) => b.lastSelected.localeCompare(a.lastSelected));
-  return <SettingsSection title={t("Remembered drives")} icon={CheckCircle2}>
-    <div className="saved-rules remembered-devices" data-testid="remembered-devices">{devices.length ? devices.map(([id, device]) => <div key={id}><span className="extension-name">{device.name}</span><span className="muted">{t("Last selected {date}", { date: formatWhen(device.lastSelected, language) })}</span><Button kind="quiet" icon={Trash2} aria-label={t("Forget {name}", { name: device.name })} onClick={() => forgetDevice(act, id)}>{t("Forget")}</Button><RememberedDriveDetails id={id} name={device.name} cameras={preferences.deviceHistory?.[id]?.cameras} /></div>) : <p className="muted">{t("No remembered drives.")}</p>}</div>
-  </SettingsSection>;
+  return <DriveList title={t("Remembered drives")} icon={CheckCircle2} testId="remembered-devices" empty={t("No remembered drives.")} action={{ icon: Trash2, label: t("Forget"), name: name => t("Forget {name}", { name }) }} act={act}
+    drives={Object.entries(rememberedDevices(preferences)).map(([id, { name, lastSelected }]) => ({ id, name, at: lastSelected, note: t("Last selected {date}", { date: formatWhen(lastSelected, language) }), details: <RememberedDriveDetails id={id} name={name} cameras={preferences.deviceHistory?.[id]?.cameras} /> }))} />;
 }
 
 // What the drive's last scan confirmed from EXIF, kept in the device history so it shows while the drive is unplugged.
@@ -1021,10 +1026,8 @@ function RememberedDriveDetails({ id, name, cameras }: { id: string; name: strin
 
 export function IgnoredDrives({ preferences, act }: { preferences: Preferences; act: Dispatch }) {
   const { t, language } = useTranslation();
-  const devices = Object.entries(preferences.ignoredDevices).sort(([, a], [, b]) => b.ignoredAt.localeCompare(a.ignoredAt));
-  return <SettingsSection title={t("Ignored drives")} icon={EyeOff}>
-    <div className="saved-rules remembered-devices" data-testid="ignored-devices">{devices.length ? devices.map(([id, device]) => <div key={id}><span className="extension-name">{device.name}</span><span className="muted">{t("Ignored {date}", { date: formatWhen(device.ignoredAt, language) })}</span><Button kind="quiet" icon={RotateCcw} aria-label={t("Stop ignoring {name}", { name: device.name })} onClick={() => forgetDevice(act, id)}>{t("Stop ignoring")}</Button></div>) : <p className="muted">{t("No ignored drives.")}</p>}</div>
-  </SettingsSection>;
+  return <DriveList title={t("Ignored drives")} icon={EyeOff} testId="ignored-devices" empty={t("No ignored drives.")} action={{ icon: RotateCcw, label: t("Stop ignoring"), name: name => t("Stop ignoring {name}", { name }) }} act={act}
+    drives={Object.entries(preferences.ignoredDevices).map(([id, { name, ignoredAt }]) => ({ id, name, at: ignoredAt, note: t("Ignored {date}", { date: formatWhen(ignoredAt, language) }) }))} />;
 }
 
 // A clearly labelled on/off control for whether a drive takes part in imports.
@@ -1328,7 +1331,7 @@ function importStatus(job: Job, t: ReturnType<typeof createTranslator>): string 
 }
 /** An import job's status line: stopping, its place in the queue, or its phase. */
 function importJobStatus(job: Job, t: ReturnType<typeof createTranslator>, queuePosition?: number): string {
-  if (job.stopping) return job.stopping === 'pause' ? t("Pausing…") : t("Stopping…");
+  if (job.stopping) return stoppingText(job, t);
   if (job.phase === 'queued') return t("Queue position {count}", { count: queuePosition ?? 0 });
   return { discovering: t("Discovering files"), verifying: importStatus(job, t), copying: job.progress?.renames ? t("Moving files") : t("Copying files"), complete: t("Complete"), stopped: t("Stopped"), error: t("Needs attention"), queued: t("Queued") }[job.phase];
 }
@@ -1339,7 +1342,7 @@ export function organizationPlace(job: Job, full = false): string {
 }
 /** The step an organization is on, for its status label. */
 function organizationStatus(job: Job, t: ReturnType<typeof createTranslator>): string {
-  if (job.stopping) return job.stopping === 'pause' ? t("Pausing…") : t("Stopping…");
+  if (job.stopping) return stoppingText(job, t);
   if (job.phase === 'error') return t("Needs attention");
   if (job.phase === 'queued') return t("Queued");
   if (job.phase === 'complete') return t("Complete");
@@ -1523,6 +1526,10 @@ export function cameraGroups<T extends { id: string; source: Source; job?: Job }
   }
   return groups;
 }
+function LowBatteryNote({ percent }: { percent?: number }) {
+  const { t, formatNumber } = useTranslation();
+  return percent !== undefined && percent < LOW_BATTERY && <Note icon={CircleAlert} className="camera-notice is-inline" role="status" data-testid="camera-low-battery"><span>{t("Camera battery at {percent} %. Charge or change it, or connect power, before a long import.", { percent: formatNumber(percent) })}</span></Note>;
+}
 /** One USB camera: its name and what the camera says about itself (battery, shutter count, serial) once, with a card
  * per slot inside, each with its own card type, storage and actions. */
 export function CameraCard({ camera, sources, children }: { camera: string; sources: Source[]; children: ReactNode }) {
@@ -1531,7 +1538,7 @@ export function CameraCard({ camera, sources, children }: { camera: string; sour
   const facts = [t("USB camera"), details.battery !== undefined ? t("Battery {percent} %", { percent: formatNumber(details.battery) }) : '', details.shutterCount !== undefined ? t("Shutter count {count}", { count: formatNumber(details.shutterCount) }) : '', details.serial ? t("Serial {serial}", { serial: details.serial }) : '', sources.length > 1 ? t("{count} card slots", { count: formatNumber(sources.length) }) : ''].filter(Boolean);
   return <section className="camera-card" data-testid="camera-card" aria-label={camera}>
     <header className="camera-card-head"><span className="source-device"><Icon icon={Camera} size={21} /></span><div><h3>{camera}</h3><small>{facts.join(' · ')}</small></div></header>
-    {details.battery !== undefined && details.battery < LOW_BATTERY && <Note icon={CircleAlert} className="camera-notice is-inline" role="status" data-testid="camera-low-battery"><span>{t("Camera battery at {percent} %. Charge or change it, or connect power, before a long import.", { percent: formatNumber(details.battery) })}</span></Note>}
+    <LowBatteryNote percent={details.battery} />
     <div className="camera-card-slots">{children}</div>
   </section>;
 }
@@ -1579,7 +1586,7 @@ export function SourceRow({ slot = false, reviewing = false, reviewProgress, dri
     <details className="source-disclosure" id={detailsId} open={detailsOpen} onToggle={event => setDetailsOpen(event.currentTarget.open)}>
       <summary><div className="source-compact-capacity">{drive && !drive.showsCapacity ? <SharedCapacityNote drive={drive} /> : <CapacityBar total={source.total} free={source.free} inventory={inventory} scanning={scanning} unavailable={source.transport === 'camera' ? t("Capacity unavailable over USB") : t("Capacity unavailable")} />}<DriveActivityMeter activity={activity} /></div></summary>
       <div className="source-expanded-details">
-        {!slot && source.details?.battery !== undefined && source.details.battery < LOW_BATTERY && <Note icon={CircleAlert} className="camera-notice is-inline" role="status" data-testid="camera-low-battery"><span>{t("Camera battery at {percent} %. Charge or change it, or connect power, before a long import.", { percent: formatNumber(source.details.battery) })}</span></Note>}{source.cameraProblem && <Note icon={CircleAlert} className="camera-notice is-inline" role="status" data-testid="camera-problem"><span>{source.cameraProblem === 'cardsUnknown' ? t("This camera's cards and capacity could not be read, so it imports as one source. Turn it off and on to read them again.") : t("The camera did not open its session. Turn it off and on, or reconnect it.")}{cameraBrand(source.usbVendor) && <> <span className="camera-brand-hint">{t(cameraBrand(source.usbVendor)!.hint)}</span></>}</span></Note>}<dl className="source-location"><DetailRow label={t("Drive path")}>{sourcePlace(source) || t("Connected USB camera")}{source.path && source.transport !== 'camera' && <RevealButton path={source.path} act={act} name={source.name} />}</DetailRow><SourceDetailRows source={source} slot={slot} />{source.storages?.map(storage => <div key={storage.name}><dt>{storage.name}</dt><dd>{storage.total !== undefined && storage.free !== undefined ? t("{free} free of {total}", { free: bytes(storage.free), total: bytes(storage.total) }) : t("Capacity unavailable over USB")}</dd></div>)}</dl>
+        {!slot && <LowBatteryNote percent={source.details?.battery} />}{source.cameraProblem && <Note icon={CircleAlert} className="camera-notice is-inline" role="status" data-testid="camera-problem"><span>{source.cameraProblem === 'cardsUnknown' ? t("This camera's cards and capacity could not be read, so it imports as one source. Turn it off and on to read them again.") : t("The camera did not open its session. Turn it off and on, or reconnect it.")}{cameraBrand(source.usbVendor) && <> <span className="camera-brand-hint">{t(cameraBrand(source.usbVendor)!.hint)}</span></>}</span></Note>}<dl className="source-location"><DetailRow label={t("Drive path")}>{sourcePlace(source) || t("Connected USB camera")}{source.path && source.transport !== 'camera' && <RevealButton path={source.path} act={act} name={source.name} />}</DetailRow><SourceDetailRows source={source} slot={slot} />{source.storages?.map(storage => <div key={storage.name}><dt>{storage.name}</dt><dd>{storage.total !== undefined && storage.free !== undefined ? t("{free} free of {total}", { free: bytes(storage.free), total: bytes(storage.total) }) : t("Capacity unavailable over USB")}</dd></div>)}</dl>
         {job?.detail && !active && job.phase !== 'error' && <p className="source-detail">{t(job.detail)}</p>}
         <SourceMediaSummary source={source} inventory={inventory} scanning={scanning} />
         {inventory && <SkippedFilesNotice inventory={inventory} />}
@@ -1657,6 +1664,15 @@ function SourceMediaSummary({ source, inventory, scanning }: { source: Source; i
   return <section className="source-media" aria-label={t("Media summary for {name}", { name: source.name })} data-testid="source-media-summary" data-source-id={source.id}><div className="source-media-total"><strong>{t("{count} photos & videos", { count: formatNumber(photos.count + videos.count) })}</strong><span>{t("{size} media", { size: bytes(photos.size + videos.size) })}</span>{scanning && <span aria-live="polite">{t("Updating scan…")}</span>}</div><div className="source-media-groups">{([{ label: t("Photos"), value: photos }, { label: t("Videos"), value: videos }]).map(group => <div className="source-media-group" key={group.label}><div className="source-media-heading"><strong>{group.label}</strong><span>{t("{count} files · {size}", { count: formatNumber(group.value.count), size: bytes(group.value.size) })}</span></div>{group.value.count > 0 ? <dl className="source-formats">{[...group.value.formats].sort(([a],[b])=>a.localeCompare(b)).map(([extension, format]) => <div key={extension}><dt>{extension || t("No extension")}</dt><dd><span>{formatNumber(format.count)}</span><span>{bytes(format.size)}</span></dd></div>)}</dl> : <p>{t(group.value === photos ? "No photos found." : "No videos found.")}</p>}</div>)}</div></section>;
 }
 
+const copyPolicies = (t: Translator): Record<CopyMode, string> => ({ single: t("One destination"), mirror: t("Copy to both destinations"), sequential: t("Fill first, then second") });
+function DestinationCapacity({ status }: { status?: DestinationStatus }) {
+  const { t } = useTranslation();
+  return <CapacityBar total={status?.total} free={status?.free} unavailable={status?.available === false ? t("Drive offline") : t("Reading drive capacity…")} />;
+}
+function RevealDestination({ index, path, act }: { index: number; path: string; act: Dispatch }) {
+  const { t } = useTranslation();
+  return <Button kind="quiet" icon={ExternalLink} aria-label={t(index === 0 ? "Show first destination in file manager" : "Show second destination in file manager")} title={t("Show in file manager")} onClick={() => act({ type: 'reveal', path })} />;
+}
 /** A destination's video folder in the video-root layout: chosen apart from its photo folder, on the same drive or another. */
 function VideoFolder({ state, act, index, configure, busy, compact = false }: { state: AppState; act: Dispatch; index: number; configure: boolean; busy: boolean; compact?: boolean }) {
   const { t, formatBytes } = useTranslation();
@@ -1670,7 +1686,7 @@ function VideoFolder({ state, act, index, configure, busy, compact = false }: { 
     <div className="destination-drive"><Icon icon={Film} size={24} /><h3>{path ? basename(path) : t("Choose a video folder")}</h3></div>
     {path && <small className="destination-folder-kind">{t("Video folder")}</small>}
     {path ? <p className="destination-path" title={path}><bdi>{path}</bdi></p> : <p className="destination-path"><bdi>{t("Videos go to a folder you choose, on this drive or another.")}</bdi></p>}
-    {path && otherDrive && <CapacityBar total={status?.total} free={status?.free} unavailable={status?.available === false ? t("Drive offline") : t("Reading drive capacity…")} />}
+    {path && otherDrive && <DestinationCapacity status={status} />}
     {path && status?.available === false && <div className="destination-health offline"><Icon icon={CircleAlert} size={13} /><span>{t("Reconnect this drive before importing.")}</span></div>}
     <div className="destination-buttons">{configure && <Button icon={path ? FolderOpen : Plus} kind={path ? 'secondary' : 'primary'} disabled={busy} data-testid={`choose-video-folder-${index}`} onClick={() => act({ type: 'chooseDestination', index, kind: 'videos' })}>{path ? t("Change…") : t("Choose video folder…")}</Button>}<div className="destination-check-actions">{path && <Button kind="quiet" icon={ExternalLink} aria-label={t("Show video folder in file manager")} title={t("Show in file manager")} onClick={() => act({ type: 'reveal', path })} />}</div></div>
   </div>;
@@ -1680,12 +1696,12 @@ export function DestinationBay({ state, act, onLibrary, configure = false }: { o
   const { preferences } = state;
   const descriptions: Record<CopyMode, string> = { single: t("One verified copy."), mirror: t("A verified copy on both drives."), sequential: t("Fill the first drive, then use the second.") };
   const videoRoot = preferences.mediaLayout === 'video-root';
-  return <aside className="destination-bay" aria-labelledby="destination-heading"><div className="section-heading"><h2 id="destination-heading">{t("Destinations")}</h2><Icon icon={HardDrive} size={19} /></div><div className="destination-panel"><div className="copy-policy">{configure ? <><label htmlFor="copy-policy">{t("Copy policy")}</label><Select chevron={15} id="copy-policy" disabled={state.jobs.some(job => isRunning(job)) || !!state.review || !!state.busyReview} value={preferences.copyMode} onChange={event => act({ type: 'preferences', patch: { copyMode: event.target.value as CopyMode } })}><option value="single">{t("One destination")}</option><option value="mirror">{t("Copy to both destinations")}</option><option value="sequential">{t("Fill first, then second")}</option></Select></> : <div className="copy-policy-summary"><strong>{t("Copy policy")}</strong><span>{{ single: t("One destination"), mirror: t("Copy to both destinations"), sequential: t("Fill first, then second") }[preferences.copyMode]}</span></div>}{configure && <p>{descriptions[preferences.copyMode]}</p>}</div>{Array.from({ length: preferences.copyMode === 'single' ? 1 : 2 }, (_, index) => {
+  return <aside className="destination-bay" aria-labelledby="destination-heading"><div className="section-heading"><h2 id="destination-heading">{t("Destinations")}</h2><Icon icon={HardDrive} size={19} /></div><div className="destination-panel"><div className="copy-policy">{configure ? <><label htmlFor="copy-policy">{t("Copy policy")}</label><Select chevron={15} id="copy-policy" disabled={state.jobs.some(job => isRunning(job)) || !!state.review || !!state.busyReview} value={preferences.copyMode} onChange={event => act({ type: 'preferences', patch: { copyMode: event.target.value as CopyMode } })}>{Object.entries(copyPolicies(t)).map(([mode, label]) => <option key={mode} value={mode}>{label}</option>)}</Select></> : <div className="copy-policy-summary"><strong>{t("Copy policy")}</strong><span>{copyPolicies(t)[preferences.copyMode]}</span></div>}{configure && <p>{descriptions[preferences.copyMode]}</p>}</div>{Array.from({ length: preferences.copyMode === 'single' ? 1 : 2 }, (_, index) => {
     const path = preferences.destinations[index];
     const status = state.destinationStatus?.find(item => item.path === path);
     const busy = state.jobs.some(job => isRunning(job)) || !!state.review || !!state.busyReview;
     const wait = state.blocked?.backupCheck;
-    return <section className="destination-slot" key={index} {...(path ? { 'data-destination-path': path } : {})}><div className="destination-slot-label"><span className="destination-number">{index + 1}</span><span>{index === 0 ? t("First destination") : t("Second destination")}</span><span className={`connection-dot ${path && status?.available !== false ? 'connected' : ''}`} aria-label={!path ? t("Not selected") : status?.available === false ? t("Offline") : t("Selected")} /></div><div className="destination-drive"><Icon icon={videoRoot ? FileImage : HardDrive} size={30} /><h3>{path ? basename(path) : t(videoRoot ? "Choose a photo folder" : "Choose a backup folder")}</h3></div>{videoRoot && path && <small className="destination-folder-kind">{t("Photo folder")}</small>}{path ? <p className="destination-path" title={path}><bdi>{path}</bdi></p> : <p className="destination-path"><bdi>{t("A folder on any drive for your verified copies.")}</bdi></p>}{path && <><CapacityBar total={status?.total} free={status?.free} unavailable={status?.available === false ? t("Drive offline") : t("Reading drive capacity…")} />{state.driveActivity?.[path] && <DriveActivityMeter activity={state.driveActivity[path]} />}<div className={`destination-health ${status?.available === false ? 'offline' : ''}`}><Icon icon={status?.available === false ? CircleAlert : CheckCircle2} size={13} /><span>{status?.available === false ? t("Reconnect this drive before importing.") : status?.available ? t("Destination available") : t("Checking destination…")}</span></div></>}{path && state.misplacedProgress?.[path] && <PlanningProgress progress={state.misplacedProgress[path]} label={t("Checking the backup folder")} />}{path && !state.misplacedFiles?.[path]?.missing && (state.misplacedFiles?.[path]?.count ?? 0) > 0 && <div className="destination-misplaced" data-testid="destination-misplaced"><Icon icon={CircleAlert} size={13} /><span>{misplacedText(state.misplacedFiles![path].count, t, formatNumber)}</span>{configure && onLibrary && <Button kind="quiet" onClick={onLibrary}>{t("Open in Library")}</Button>}</div>}{path && state.misplacedFiles?.[path]?.missing && !state.misplacedProgress?.[path] && <p className="destination-note" data-testid="destination-folder-missing" role="status">{t("No backup folder yet. The first import creates it.")}</p>}{path && wait && !state.misplacedFiles?.[path] && !state.misplacedProgress?.[path] && status?.available && <small className="destination-note" role="status">{t(message(wait))}</small>}<div className="destination-buttons">{configure && <Button icon={path ? FolderOpen : Plus} kind={path ? 'secondary' : 'primary'} disabled={busy} onClick={() => act({ type: 'chooseDestination', index })}>{path ? t("Change…") : t("Choose location…")}</Button>}<div className="destination-check-actions">{path && <Button kind="quiet" icon={ExternalLink} aria-label={t(index === 0 ? "Show first destination in file manager" : "Show second destination in file manager")} title={t("Show in file manager")} onClick={() => act({ type: 'reveal', path })} />}</div></div>{videoRoot && path && <VideoFolder state={state} act={act} index={index} configure={configure} busy={busy} />}{configure && index === 1 && path && <Button kind="quiet" icon={Trash2} className="remove-destination" disabled={busy} onClick={() => act({ type: 'removeDestination', index })}>{t("Remove destination")}</Button>}</section>;
+    return <section className="destination-slot" key={index} {...(path ? { 'data-destination-path': path } : {})}><div className="destination-slot-label"><span className="destination-number">{index + 1}</span><span>{index === 0 ? t("First destination") : t("Second destination")}</span><span className={`connection-dot ${path && status?.available !== false ? 'connected' : ''}`} aria-label={!path ? t("Not selected") : status?.available === false ? t("Offline") : t("Selected")} /></div><div className="destination-drive"><Icon icon={videoRoot ? FileImage : HardDrive} size={30} /><h3>{path ? basename(path) : t(videoRoot ? "Choose a photo folder" : "Choose a backup folder")}</h3></div>{videoRoot && path && <small className="destination-folder-kind">{t("Photo folder")}</small>}{path ? <p className="destination-path" title={path}><bdi>{path}</bdi></p> : <p className="destination-path"><bdi>{t("A folder on any drive for your verified copies.")}</bdi></p>}{path && <><DestinationCapacity status={status} />{state.driveActivity?.[path] && <DriveActivityMeter activity={state.driveActivity[path]} />}<div className={`destination-health ${status?.available === false ? 'offline' : ''}`}><Icon icon={status?.available === false ? CircleAlert : CheckCircle2} size={13} /><span>{status?.available === false ? t("Reconnect this drive before importing.") : status?.available ? t("Destination available") : t("Checking destination…")}</span></div></>}{path && state.misplacedProgress?.[path] && <PlanningProgress progress={state.misplacedProgress[path]} label={t("Checking the backup folder")} />}{path && !state.misplacedFiles?.[path]?.missing && (state.misplacedFiles?.[path]?.count ?? 0) > 0 && <div className="destination-misplaced" data-testid="destination-misplaced"><Icon icon={CircleAlert} size={13} /><span>{misplacedText(state.misplacedFiles![path].count, t, formatNumber)}</span>{configure && onLibrary && <Button kind="quiet" onClick={onLibrary}>{t("Open in Library")}</Button>}</div>}{path && state.misplacedFiles?.[path]?.missing && !state.misplacedProgress?.[path] && <p className="destination-note" data-testid="destination-folder-missing" role="status">{t("No backup folder yet. The first import creates it.")}</p>}{path && wait && !state.misplacedFiles?.[path] && !state.misplacedProgress?.[path] && status?.available && <small className="destination-note" role="status">{t(message(wait))}</small>}<div className="destination-buttons">{configure && <Button icon={path ? FolderOpen : Plus} kind={path ? 'secondary' : 'primary'} disabled={busy} onClick={() => act({ type: 'chooseDestination', index })}>{path ? t("Change…") : t("Choose location…")}</Button>}<div className="destination-check-actions">{path && <RevealDestination index={index} path={path} act={act} />}</div></div>{videoRoot && path && <VideoFolder state={state} act={act} index={index} configure={configure} busy={busy} />}{configure && index === 1 && path && <Button kind="quiet" icon={Trash2} className="remove-destination" disabled={busy} onClick={() => act({ type: 'removeDestination', index })}>{t("Remove destination")}</Button>}</section>;
   })}</div></aside>;
 }
 
@@ -1693,9 +1709,8 @@ export function DestinationBay({ state, act, onLibrary, configure = false }: { o
 export function DestinationStrip({ state, act, onSettings, onLibrary }: { state: AppState; act: Dispatch; onSettings?: () => void; onLibrary?: () => void }) {
   const { t, formatNumber, formatBytes } = useTranslation();
   const { preferences } = state;
-  const policy = { single: t("One destination"), mirror: t("Copy to both destinations"), sequential: t("Fill first, then second") }[preferences.copyMode];
   const queuedOrganization = state.jobs.some(job => job.organization && job.phase === 'queued');
-  return <aside className="destination-strip" aria-labelledby="destination-heading"><div className="section-heading"><h2 id="destination-heading">{t("Destinations")}</h2><Icon icon={HardDrive} size={19} /></div><div className="destination-panel"><div className="copy-policy destination-strip-policy"><div className="copy-policy-summary"><strong>{t("Copy policy")}</strong><span>{policy}</span></div>{onSettings && <Button kind="quiet" icon={Settings2} onClick={onSettings}>{t("Change")}</Button>}</div>{Array.from({ length: requiredDestinations(preferences) }, (_, index) => {
+  return <aside className="destination-strip" aria-labelledby="destination-heading"><div className="section-heading"><h2 id="destination-heading">{t("Destinations")}</h2><Icon icon={HardDrive} size={19} /></div><div className="destination-panel"><div className="copy-policy destination-strip-policy"><div className="copy-policy-summary"><strong>{t("Copy policy")}</strong><span>{copyPolicies(t)[preferences.copyMode]}</span></div>{onSettings && <Button kind="quiet" icon={Settings2} onClick={onSettings}>{t("Change")}</Button>}</div>{Array.from({ length: requiredDestinations(preferences) }, (_, index) => {
     const path = preferences.destinations[index];
     const status = state.destinationStatus?.find(item => item.path === path);
     const found = path ? state.misplacedFiles?.[path] : undefined;
@@ -1706,10 +1721,10 @@ export function DestinationStrip({ state, act, onSettings, onLibrary }: { state:
     return <section className="destination-slot destination-strip-line" key={index} data-destination-path={path}>
       <div className="destination-strip-head"><span className="destination-number">{index + 1}</span><strong title={path}>{destinationLabel(path)}</strong><i className={`status-dot ${status?.available === undefined ? 'is-checking' : status.available ? 'is-online' : 'is-offline'}`} role="img" aria-label={status?.available === undefined ? t("Checking destination…") : status.available ? t("Destination available") : t("Drive offline")} /></div>
       {preferences.mediaLayout === 'video-root' && <VideoFolder state={state} act={act} index={index} configure={false} busy={false} compact />}
-      <CapacityBar total={status?.total} free={status?.free} unavailable={status?.available === false ? t("Drive offline") : t("Reading drive capacity…")} />
+      <DestinationCapacity status={status} />
       <SidebarDestinationStatus activity={destinationActivity(state, path)} path={path} />
       {state.driveActivity?.[path] && <DriveActivityMeter activity={state.driveActivity[path]} />}
-      <div className="destination-check-actions">{online && !found && !running && organizationAnchor(preferences, index) && <Button icon={FolderCog} className="destination-check" data-testid={`destination-check-backup-folder-${index}`} disabled={!!wait || queuedOrganization} onClick={() => act({ type: 'checkBackupFolder', destinationIndex: index })}>{t("Check folder layout")}</Button>}{running && <Button kind="quiet" icon={X} data-testid={`destination-stop-backup-check-${index}`} onClick={() => act({ type: 'stopBackupCheck' })}>{t("Stop")}</Button>}<Button kind="quiet" icon={ExternalLink} aria-label={t(index === 0 ? "Show first destination in file manager" : "Show second destination in file manager")} title={t("Show in file manager")} onClick={() => act({ type: 'reveal', path })} /></div>
+      <div className="destination-check-actions">{online && !found && !running && organizationAnchor(preferences, index) && <Button icon={FolderCog} className="destination-check" data-testid={`destination-check-backup-folder-${index}`} disabled={!!wait || queuedOrganization} onClick={() => act({ type: 'checkBackupFolder', destinationIndex: index })}>{t("Check folder layout")}</Button>}{running && <Button kind="quiet" icon={X} data-testid={`destination-stop-backup-check-${index}`} onClick={() => act({ type: 'stopBackupCheck' })}>{t("Stop")}</Button>}<RevealDestination index={index} path={path} act={act} /></div>
       {running && state.misplacedProgress?.[path] && <PlanningProgress progress={state.misplacedProgress[path]} label={t("Checking the backup folder")} />}
       {found && !running && (found.missing ? <p className="destination-note" data-testid="destination-folder-missing" role="status">{t("No backup folder yet. The first import creates it.")}</p> : <div className={found.count > 0 ? 'destination-misplaced' : 'destination-misplaced is-clean'} data-testid={found.count > 0 ? 'destination-misplaced' : 'destination-in-order'} role="status"><Icon icon={found.count > 0 ? CircleAlert : CheckCircle2} size={13} /><span>{found.count > 0 ? misplacedText(found.count, t, formatNumber) : t("Backup folder is in order.")}</span>{onLibrary && <Button kind="quiet" onClick={onLibrary}>{t("Open in Library")}</Button>}</div>)}
       {online && wait && !found && !running && <small className="destination-note" role="status">{t(message(wait))}</small>}
@@ -1892,7 +1907,7 @@ function QueueRow({ job, act, queuePosition, verifyOff, onShow, cleanupBlocked =
       </div>
     </div>
     {((progress && !queued) || active) && <ProgressDisplay className="queue-progress" label={t("{name} copy progress", { name })} fraction={queued ? 0 : cardFraction(job)} finished={jobFinished(job)}
-      count={job.stopping ? (job.stopping === 'pause' ? t("Pausing…") : t("Stopping…")) : progress ? jobCount(job, progress, t, formatNumber, organization, organization || progress.step === 'comparing' ? formatBytes : undefined) : undefined}
+      count={job.stopping ? stoppingText(job, t) : progress ? jobCount(job, progress, t, formatNumber, organization, organization || progress.step === 'comparing' ? formatBytes : undefined) : undefined}
       speed={active && progress ? progress : undefined} {...jobTiming(job, t, held)} step={!progress ? 'scan' : stepKind(progress)} stages={jobStageLayers(job, !verifyOff)} paused={jobPaused(job)} />}
     {job.detail && !(job.phase === 'error') && <p className="source-detail" title={t(job.detail)}>{t(job.detail)}</p>}
     <SkipFileNotice job={job} act={act} />
