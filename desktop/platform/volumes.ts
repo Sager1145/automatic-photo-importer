@@ -176,6 +176,18 @@ export async function describeChanged(mounts:string[],fingerprints:(string|undef
     return describe(mount).then(value=>({status:'fulfilled',value}) as PromiseSettledResult<MountedVolume>,reason=>({status:'rejected',reason}) as PromiseSettledResult<MountedVolume>);
   }));
 }
+/** A mount that is gone is described afresh when something is mounted there again: two cards of one model can have the same fingerprint. */
+export function forgetUnmounted(mounts:readonly string[],memory=describedVolumes):void {
+  for(const mount of [...memory.keys()])if(mount!=='/'&&!mounts.includes(mount))memory.delete(mount);
+}
+/** Asks diskutil about the mount holding `target` even when it is remembered, for the same reason. Without an answer the
+ * remembered description stays, as in a refresh. */
+async function describeAgain(target:string):Promise<void> {
+  try {
+    const mount=volumeOf(['/',...await macMounts()].map(item=>({path:item})),target)!.path,fingerprint=await mountFingerprint(mount),volume=await macVolume(mount);
+    if(fingerprint)describedVolumes.set(mount,{fingerprint,volume});
+  }catch{/* The remembered description stays. */}
+}
 /** The APFS container map changes only when the set of mounts does. */
 let physicalMemory:{key:string;stores:Map<string,string>}|undefined;
 export async function physicalStores(mounts:string[],fingerprints:(string|undefined)[],list:()=>Promise<Map<string,string>>):Promise<Map<string,string>> {
@@ -227,7 +239,7 @@ export async function volumeAt(target:string,deps?:{mounts:()=>Promise<string[]>
 }
 async function enumerateVolumes():Promise<MountedVolume[]> {
   if(process.platform==='darwin') {
-    const mounts=await macMounts();
+    const mounts=await macMounts();forgetUnmounted(mounts);
     const volumes=await describeVolumes(mounts);
     // Include the system filesystem for destination identity, but never as an automatic source.
     if(!volumes.some(v=>v.path==='/')){const [root]=await describeVolumes(['/']);if(root?.volumeId)volumes.push(root);}
@@ -304,6 +316,26 @@ export function volumeOf<V extends Pick<MountedVolume,'path'>>(volumes:readonly 
   let found:V|undefined;
   for(const volume of volumes)if(within(target,volume.path)&&(!found||volume.path.length>found.path.length))found=volume;
   return found;
+}
+/** Which card, drive or share is mounted where a source is, as one comparable name; undefined when nothing is there. A path
+ * alone never names it: the next card in the reader gets the same letter or mount folder. macOS and Linux name the volume by
+ * its UUID. Windows gives a card reader's drive one volume id whatever card is in it, so there it is the serial number the
+ * card was formatted with (`st_dev`). A volume without a UUID is known only by this mount (`mount:`), which reconnecting it changes. */
+export async function mountedMedium(target:string, volumes?:readonly MountedVolume[], {platform=process.platform,device=async(item:string)=>(await stat(item,{bigint:true})).dev}:{platform?:NodeJS.Platform;device?:(target:string)=>Promise<bigint>}={}):Promise<string|undefined> {
+  // A folder on a drive that is out falls to the startup disk by its path: nothing is there.
+  let dev:bigint;try {dev=await device(target);} catch {return undefined;}
+  if(platform==='win32')return `serial:${dev}`;
+  const volume=volumeOf(volumes??await mountedVolumes(),target);
+  return volume?.volumeId?`volume:${volume.volumeId}`:`mount:${dev}:${volume?.total??''}`;
+}
+/** The same card or drive, as far as can be told: two mounts of a volume without a UUID cannot be compared. */
+export const sameMedium=(before:string|undefined, now:string|undefined):boolean=>before===undefined || before===now || (before.startsWith('mount:') && !!now?.startsWith('mount:'));
+/** Refuses an import whose card or drive is no longer the one mounted at its path: a job can wait in the queue, or in a
+ * review, while the card in the reader is changed. USB cameras are read by their own id, not by a path. */
+export async function requireMedium(source:Pick<Source,'path'|'medium'>):Promise<void> {
+  if(source.medium===undefined)return;
+  if(process.platform==='darwin')await describeAgain(source.path);
+  if(await mountedMedium(source.path)!==source.medium)throw new MessageError('error.sourceDisconnected');
 }
 export async function existingAncestor(target:string):Promise<string> {
   let current=path.resolve(target);

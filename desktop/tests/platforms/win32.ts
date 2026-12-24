@@ -38,6 +38,8 @@ export const win32: PlatformProfile = {
   folderKeyProvesNames: false,
   // The A006 SSD's root (I:\) as Windows reports it: the volume serial 0xA04AA04E, and file id 0 for a volume root.
   recordsDrive: { dev: 2689245262n, ino: 0n, identity: '2689245262:0' },
+  // One volume id for whatever card is in the reader (Windows takes a removable drive's id from the device); a serial number each.
+  swappedCard: { ids: ['\\\\?\\Volume{card}\\', '\\\\?\\Volume{card}\\'], devices: [2689245262n, 1713636917n] },
   otherFiles: { library: 'I:\\photobackup', beside: 'I:\\photobackup-otherfiles', top: 'I:\\', inside: 'I:\\library-otherfiles' },
   namesIgnoreCase: true,
   // Explorer and Lightroom take drive-letter paths with backslashes (C:\…).
