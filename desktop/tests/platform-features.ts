@@ -10,6 +10,7 @@ import { dirname, join, relative, sep, posix, win32 } from 'node:path';
 import { classifyMounted, classifyVolume, onCameraCard, validateDestination, type MountedVolume } from '../platform/volumes';
 import { CameraDeleteRefused, useCameraCheck } from '../core/camera-guard';
 import { deleteOriginals } from '../core/originals';
+import { FileIdentity } from '../core/file-identity';
 import { importOperation } from '../run-policy';
 import { cameraCapacity, cameraOf, cameraSourcesFrom } from '../platform/camera-bridge';
 import { DIRECTORY_SYNC_SUPPORTED, digest, linkRefused, pathKey, posixRelative, syncDirectory, syncFile } from '../core/paths';
@@ -199,6 +200,29 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
         assert.equal(await readFile(onCard.source, 'utf8'), 'same bytes', 'the card keeps its file');
         assert.equal((await deleteOriginals(join(diskRoot, 'Photos'), [onDisk], { purpose: 'duplicates' })).deleted.length, 1, 'a duplicate on the disk is deleted');
       } finally { restore(); }
+    } finally { await rm(root, { recursive: true, force: true }); }
+  },
+  'the library is never deleted as its own source: one file by two paths is kept, a separate copy on another of this system\'s disks is not': async (profile, t) => {
+    // The two drives as this system lists them, each file with its drive's device number; a network share is not listed, and its path falls to no drive.
+    const [card, ssd] = profile.volumes(), drives = [card!, ssd!];
+    const identity = new FileIdentity(async () => drives, async root => BigInt(drives.findIndex(drive => drive.path === root) + 1));
+    const looked = (path: string, dev: bigint, ino: bigint) => ({ path, stat: { dev, ino, size: 9n, mtimeNs: 1n, ctimeNs: 1n } });
+    const paths = profile.platform === 'win32' ? win32 : posix, copy = looked(paths.join(ssd!.path, 'photobackup', 'A.JPG'), 2n, 40n);
+    if (paths.sep === sep) {
+      assert.equal(await identity.separate(looked(paths.join(card!.path, 'A.JPG'), 1n, 40n), copy), true, 'two of its disks, even with one file number');
+      assert.equal(await identity.separate(looked(paths.join(ssd!.path, 'photobackup', 'A.JPG'), 9n, 41n), copy), false, 'a mount that is not a listed disk');
+    }
+    if (!onNative(profile, t)) return;
+    const root = await realpath(await mkdtemp(join(tmpdir(), 'feature-library-source-')));
+    try {
+      // The system's own drive list and numbers. A hard link is the one second path to a file that needs no rights on every system.
+      const source = join(root, 'source'), library = join(root, 'library');
+      await mkdir(source); await mkdir(library);
+      await writeFile(join(library, 'A.JPG'), 'same bytes'); await link(join(library, 'A.JPG'), join(source, 'A.JPG'));
+      await writeFile(join(library, 'B.JPG'), 'same bytes'); await writeFile(join(source, 'B.JPG'), 'same bytes');
+      const files = await Promise.all(['A.JPG', 'B.JPG'].map(async name => ({ source: join(source, name), size: 10, sha256: await digest(join(source, name)), destinations: [join(library, name)] })));
+      const result = await deleteOriginals(source, files, { purpose: 'duplicates' });
+      assert.deepEqual([result.deleted.map(item => item.source), result.kept], [[join(source, 'B.JPG')], [{ source: join(source, 'A.JPG'), reason: 'not-separate' }]]);
     } finally { await rm(root, { recursive: true, force: true }); }
   },
   'durable writes: copies and folders are flushed the way the system allows': async (profile, t) => {
