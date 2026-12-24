@@ -569,25 +569,30 @@ function SidebarErrors({ errors, target, onErrors }: { errors?: DisplayError[]; 
   // Errors get the red count; warnings only a small amber mark that never competes with it.
   return <>{warnings.length > 0 && <button type="button" className="sidebar-warning-indicator" data-testid="sidebar-warnings" aria-label={t("{count} warnings", { count: formatNumber(warnings.length) })} title={t("Show warnings for {name}", { name: target.name })} onClick={() => onErrors?.(target)}><Icon icon={Info} size={13} /></button>}{own.length > 0 && <button type="button" className="sidebar-error-badge" data-testid="sidebar-errors" data-level="error" aria-label={t("{count} errors", { count: formatNumber(own.length) })} title={t("Show errors for {name}", { name: target.name })} onClick={() => onErrors?.(target)}><Icon icon={CircleAlert} size={13} /><span>{formatNumber(own.length)}</span></button>}</>;
 }
+type BooleanPreference = { [K in keyof Preferences]-?: Preferences[K] extends boolean ? K : never }[keyof Preferences];
 type ErrorExplanation = { title: string; hint?: string };
+type ErrorCause = 'space' | 'permission' | 'changed' | 'verify' | 'missing' | 'io' | 'timeout';
+const explanations: Record<ErrorCause, ErrorExplanation> = {
+  space: { title: "Not enough space on the destination.", hint: "Free up space or choose another destination." },
+  permission: { title: "macOS didn't allow access to this location.", hint: "Check the drive's permissions, or allow the app in Privacy & Security." },
+  changed: { title: "Files on the drive changed during the import.", hint: "Scan the drive again, then import." },
+  verify: { title: "A copy didn't match the original.", hint: "Import again. The mismatched copy isn't kept." },
+  missing: { title: "The drive was disconnected or a file is missing.", hint: "Reconnect the drive and try again." },
+  io: { title: "The drive reported a read or write error.", hint: "Check the card or drive, or try another reader." },
+  timeout: { title: "The operation took too long.", hint: "Try again. A slow or failing drive can cause this." },
+};
 // Turns a raw technical message into a plain title and a next step. Keys are translated at render time.
 export function explainError(message: Message, kind: ErrorKind = 'app', language: Language = 'en'): ErrorExplanation {
   if (kind === 'format') return { title: "Unknown file formats" };
   const cause = errorCause(message);
-  if (cause === 'space') return { title: "Not enough space on the destination.", hint: "Free up space or choose another destination." };
-  if (cause === 'permission') return { title: "macOS didn't allow access to this location.", hint: "Check the drive's permissions, or allow the app in Privacy & Security." };
-  if (cause === 'changed') return { title: "Files on the drive changed during the import.", hint: "Scan the drive again, then import." };
-  if (cause === 'verify') return { title: "A copy didn't match the original.", hint: "Import again. The mismatched copy isn't kept." };
-  if (cause === 'missing') return { title: "The drive was disconnected or a file is missing.", hint: "Reconnect the drive and try again." };
-  if (cause === 'io') return { title: "The drive reported a read or write error.", hint: "Check the card or drive, or try another reader." };
-  if (cause === 'timeout') return { title: "The operation took too long.", hint: "Try again. A slow or failing drive can cause this." };
+  if (cause) return explanations[cause];
   if (kind === 'metadata') return { title: "Couldn't read photo details.", hint: "The file is still copied; its date may come from the file instead." };
   return { title: formatMessage(message, language).split(/(?<=\.)\s|(?<=。)/)[0]! };
 }
 /** What went wrong, from the message key or, for raw text, the error code main attached (see toMessage). */
-const causeByKey: Record<string, string> = { 'error.sourceChanged': 'changed', 'error.sourceDisconnected': 'missing' };
-const causeByErrno: Record<string, string> = { ENOSPC: 'space', EACCES: 'permission', EPERM: 'permission', ECHANGED: 'changed', EVERIFY: 'verify', ENOENT: 'missing', ENODEV: 'missing', ENXIO: 'missing', EIO: 'io', ETIMEDOUT: 'timeout' };
-function errorCause(message: Message): string | undefined {
+const causeByKey: Record<string, ErrorCause> = { 'error.sourceChanged': 'changed', 'error.sourceDisconnected': 'missing' };
+const causeByErrno: Record<string, ErrorCause> = { ENOSPC: 'space', EACCES: 'permission', EPERM: 'permission', ECHANGED: 'changed', EVERIFY: 'verify', ENOENT: 'missing', ENODEV: 'missing', ENXIO: 'missing', EIO: 'io', ETIMEDOUT: 'timeout' };
+function errorCause(message: Message): ErrorCause | undefined {
   if (message.key === 'text') { const errno = message.params?.errno; return typeof errno === 'string' ? causeByErrno[errno] : undefined; }
   const own = causeByKey[message.key]; if (own) return own;
   const inner = message.params?.error; return inner && typeof inner === 'object' && !Array.isArray(inner) && 'key' in inner ? errorCause(inner) : undefined;
@@ -920,6 +925,9 @@ export function SettingsPage({state,act,busy,requestedCategory,requestKey,onLibr
   ];
   const lockTip = busy ? t("Locked while an import, organization or review is active, including paused or queued ones. Finish or stop them to change this.") : undefined;
   const lockId = (category: SettingsCategory) => busy ? `settings-lock-note-${category}` : undefined;
+  const lockedWhileBusy = (category: SettingsCategory) => ({ className: 'settings-fieldset', disabled: busy, title: lockTip, 'aria-describedby': lockId(category) });
+  /** One on/off preference, for its Switch. */
+  const toggle = (key: BooleanPreference) => ({ checked: p[key], onChange: (value: boolean) => act({ type: 'preferences', patch: { [key]: value } }) });
   const lockNote = (category: SettingsCategory) => busy ? <Note className="source-notice settings-lock-note" id={lockId(category)} data-testid="settings-lock-note">{t("Some settings are locked while work is active.")}</Note> : null;
   const panels: Record<SettingsCategory, ReactNode> = {
     general: <>
@@ -929,7 +937,7 @@ export function SettingsPage({state,act,busy,requestedCategory,requestKey,onLibr
         <div className="settings-row"><span>{t("Appearance")}</span><AppearanceControls preferences={p} act={act}/></div>
       </div></section>
     </>,
-    storage: <>{lockNote('storage')}<fieldset className="settings-fieldset" disabled={busy} title={lockTip} aria-describedby={lockId('storage')}>
+    storage: <>{lockNote('storage')}<fieldset {...lockedWhileBusy('storage')}>
       <SettingsSection title={t("Backup location")} icon={HardDrive}><DestinationBay state={state} act={act} configure onLibrary={onLibrary} />
         {p.mediaLayout === 'video-root'
           ? <Note className="settings-explanation" data-testid="backup-folders-note">{t("Photos and videos each have their own folder. Choose any folder for each: on the same drive, another drive, or several folders deep.")}</Note>
@@ -940,42 +948,42 @@ export function SettingsPage({state,act,busy,requestedCategory,requestKey,onLibr
     defaults: <>
       {lockNote('defaults')}
       <SettingsSection title={t("Starting imports")} icon={Radio}>
-        <Switch checked={p.automatic} onChange={automatic => act({ type: 'preferences', patch: { automatic } })} label={t("Automatic import")} detail={t("Imports start as soon as a selected drive connects.")} />
+        <Switch {...toggle('automatic')} label={t("Automatic import")} detail={t("Imports start as soon as a selected drive connects.")} />
       </SettingsSection>
-      <fieldset className="settings-fieldset" disabled={busy} title={lockTip} aria-describedby={lockId('defaults')}>
+      <fieldset {...lockedWhileBusy('defaults')}>
         <SettingsSection title={t("Copying")} icon={ShieldCheck}>
-          <Switch checked={p.verifyCopies} onChange={verifyCopies => act({ type: 'preferences', patch: { verifyCopies } })} label={t("Verify each copy after copying")} detail={t("Reads each copy back to confirm it. Off is faster.")} />
-          <Switch checked={p.quickMatch} onChange={quickMatch => act({ type: 'preferences', patch: { quickMatch } })} label={t("Quick match files already in the backup")} detail={t("A file with the same name, size and capture details as one in the backup, and the same first and last 64 KB, is skipped without being read in full. A few are still read in full as spot checks. Off reads every such file in full: slower, but each one is proven identical byte for byte.")} />
-          <Switch checked={p.skipFileErrors} onChange={skipFileErrors => act({ type: 'preferences', patch: { skipFileErrors } })} label={t("Skip files with errors and continue")} detail={t("A file that can't be read or changes while it is checked is listed in All errors and left out; the other files are still copied. Off stops the import at the first such file.")} />
+          <Switch {...toggle('verifyCopies')} label={t("Verify each copy after copying")} detail={t("Reads each copy back to confirm it. Off is faster.")} />
+          <Switch {...toggle('quickMatch')} label={t("Quick match files already in the backup")} detail={t("A file with the same name, size and capture details as one in the backup, and the same first and last 64 KB, is skipped without being read in full. A few are still read in full as spot checks. Off reads every such file in full: slower, but each one is proven identical byte for byte.")} />
+          <Switch {...toggle('skipFileErrors')} label={t("Skip files with errors and continue")} detail={t("A file that can't be read or changes while it is checked is listed in All errors and left out; the other files are still copied. Off stops the import at the first such file.")} />
         </SettingsSection>
         <SettingsSection title={t("Files & folders")} icon={Copy}><FilesAndFoldersExplanation preferences={p} /></SettingsSection>
       </fieldset>
       {/* After an import, in the order it happens: Delete originals is offered, then the drive is ejected. */}
       <SettingsSection title={t("After an import")} icon={Trash2}>
         <h4 className="path-builder-heading">{t("Delete originals")}</h4>
-        <Switch checked={p.deleteOriginalsFolders} onChange={deleteOriginalsFolders => act({ type: 'preferences', patch: { deleteOriginalsFolders } })} label={t("Offer for folders")} detail={t("After an import, offers to delete only the files verified by checksum in the backup, with a two-step confirmation.")} />
-        <Switch checked={p.deleteOriginalsCards} onChange={deleteOriginalsCards => act({ type: 'preferences', patch: { deleteOriginalsCards } })} label={t("Offer for SD cards and drives")} detail={t("After an import, offers to delete only the files verified by checksum in the backup, with a two-step confirmation. Off by default.")} />
+        <Switch {...toggle('deleteOriginalsFolders')} label={t("Offer for folders")} detail={t("After an import, offers to delete only the files verified by checksum in the backup, with a two-step confirmation.")} />
+        <Switch {...toggle('deleteOriginalsCards')} label={t("Offer for SD cards and drives")} detail={t("After an import, offers to delete only the files verified by checksum in the backup, with a two-step confirmation. Off by default.")} />
         <h4 className="path-builder-heading">{t("Ejecting drives")}</h4>
-        <Switch checked={p.autoEject} onChange={autoEject => act({ type: 'preferences', patch: { autoEject } })} label={t("Eject drives automatically after a clean import")} detail={t("Cards and drives are ejected once every file is copied and verified with no errors, after Delete originals if that is offered. Folders and cameras are never ejected.")} />
+        <Switch {...toggle('autoEject')} label={t("Eject drives automatically after a clean import")} detail={t("Cards and drives are ejected once every file is copied and verified with no errors, after Delete originals if that is offered. Folders and cameras are never ejected.")} />
       </SettingsSection>
       {/* Remove confirmed duplicates, per kind of run; nothing on a camera or camera card is ever deleted, whatever the camera switch says. */}
       <SettingsSection title={t("Remove confirmed duplicates")} icon={CheckCheck}>
-        <div data-testid="duplicates-organize"><Switch checked={p.removeDuplicatesOrganize} onChange={removeDuplicatesOrganize => act({ type: 'preferences', patch: { removeDuplicatesOrganize } })} label={t("Library organization")} detail={t("After organizing finishes without errors, originals already at their destination are checked again and deleted instead of kept for undo; the Organize page can change it for one run.")} /></div>
-        <div data-testid="duplicates-drive"><Switch checked={p.removeDuplicatesDrive} onChange={removeDuplicatesDrive => act({ type: 'preferences', patch: { removeDuplicatesDrive } })} label={t("Drive transfers")} detail={t("Ticks the import review's box to delete from the source the photos and videos already in the library, after a clean import. Each import asks first; automatic imports never delete.")} /></div>
-        <div data-testid="duplicates-camera"><Switch checked={p.removeDuplicatesCamera} onChange={removeDuplicatesCamera => act({ type: 'preferences', patch: { removeDuplicatesCamera } })} label={t("Camera imports")} detail={t("USB cameras and camera cards: files already in the library always stay on the camera or card, because nothing there is ever deleted.")} /></div>
+        <div data-testid="duplicates-organize"><Switch {...toggle('removeDuplicatesOrganize')} label={t("Library organization")} detail={t("After organizing finishes without errors, originals already at their destination are checked again and deleted instead of kept for undo; the Organize page can change it for one run.")} /></div>
+        <div data-testid="duplicates-drive"><Switch {...toggle('removeDuplicatesDrive')} label={t("Drive transfers")} detail={t("Ticks the import review's box to delete from the source the photos and videos already in the library, after a clean import. Each import asks first; automatic imports never delete.")} /></div>
+        <div data-testid="duplicates-camera"><Switch {...toggle('removeDuplicatesCamera')} label={t("Camera imports")} detail={t("USB cameras and camera cards: files already in the library always stay on the camera or card, because nothing there is ever deleted.")} /></div>
       </SettingsSection>
     </>,
-    files: <>{lockNote('files')}<fieldset className="settings-fieldset" disabled={busy} title={lockTip} aria-describedby={lockId('files')}>
+    files: <>{lockNote('files')}<fieldset {...lockedWhileBusy('files')}>
       <SettingsSection title={t("Files without date or camera")} icon={FileQuestion}><NoMetadataSettings preferences={p} act={act} /></SettingsSection>
       <SettingsSection title={t("Unrecognized file types")} icon={FileQuestion}><FileRules preferences={p} act={act} /></SettingsSection>
       <SettingsSection title={t("Same name, different content")} icon={Files}><ConflictNamingSettings preferences={p} act={act} /></SettingsSection>
-      <SettingsSection title={t("Problem files")} icon={FileQuestion}><div data-testid="collect-problem-files-setting"><Switch checked={p.collectProblemFiles} onChange={collectProblemFiles => act({ type: 'preferences', patch: { collectProblemFiles } })} label={t("Collect problem files")} detail={t("Move 0-byte files and their companions into Broken files, beside the library. Undo puts them back.")} /></div><Switch checked={p.removeAppleDouble} onChange={removeAppleDouble => act({ type: 'preferences', patch: { removeAppleDouble } })} label={t("Clean up Mac system files")} detail={t("Skips Finder's .DS_Store and ._ files when importing and removes them from folders the app writes to. ._ files holding tags or other data are kept.")} /></SettingsSection>
+      <SettingsSection title={t("Problem files")} icon={FileQuestion}><div data-testid="collect-problem-files-setting"><Switch {...toggle('collectProblemFiles')} label={t("Collect problem files")} detail={t("Move 0-byte files and their companions into Broken files, beside the library. Undo puts them back.")} /></div><Switch {...toggle('removeAppleDouble')} label={t("Clean up Mac system files")} detail={t("Skips Finder's .DS_Store and ._ files when importing and removes them from folders the app writes to. ._ files holding tags or other data are kept.")} /></SettingsSection>
     </fieldset></>,
     devices: <><RememberedDrives preferences={p} act={act} /><IgnoredDrives preferences={p} act={act} /><DriveFormats state={state} act={act} /></>,
     performance: <>
       {lockNote('performance')}
-      <SettingsSection title={t("Drives at once")} icon={Radio}><div className="settings-row"><label htmlFor="settings-parallel">{t("Drives at once")}</label><div className="text-size-control"><input id="settings-parallel" type="range" min={1} max={10} step={1} value={p.parallel} onChange={event => act({ type: 'preferences', patch: { parallel: Number(event.target.value) } })} /><strong>{formatNumber(p.parallel)}</strong></div></div><p className="settings-row-note" data-testid="parallel-lower-note">{t("Current copies finish before a lower limit takes effect.")}</p></SettingsSection>
-      <fieldset className="settings-fieldset" disabled={busy} title={lockTip} aria-describedby={lockId('performance')}>
+      <SettingsSection title={t("Drives at once")} icon={Radio}><RangeSetting id="settings-parallel" label={t("Drives at once")} min={1} max={10} step={1} value={p.parallel} shown={formatNumber(p.parallel)} onChange={parallel => act({ type: 'preferences', patch: { parallel } })} /><p className="settings-row-note" data-testid="parallel-lower-note">{t("Current copies finish before a lower limit takes effect.")}</p></SettingsSection>
+      <fieldset {...lockedWhileBusy('performance')}>
         <SettingsSection title={t("CPU and memory")} icon={Gauge}><PerformanceSettings state={state} act={act} /></SettingsSection>
       </fieldset>
     </>,
@@ -996,6 +1004,10 @@ export function SettingsPage({state,act,busy,requestedCategory,requestKey,onLibr
 
 export function formatWhen(value: string, language: string): string { const date = new Date(value); return Number.isNaN(date.valueOf()) ? value : new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(date); }
 
+/** A numeric setting on a slider, with its value beside it and an optional note. */
+function RangeSetting({ id, testId, label, min, max, step, value, shown, note, onChange }: { id: string; testId?: string; label: string; min: number; max: number; step: number; value: number; shown: string; note?: string; onChange: (value: number) => void }) {
+  return <div className="settings-row"><label htmlFor={id}>{label}</label><div className="text-size-control"><input id={id} data-testid={testId} type="range" min={min} max={max} step={step} value={value} onChange={event => onChange(Number(event.target.value))} /><strong>{shown}</strong></div>{note && <p className="settings-row-note">{note}</p>}</div>;
+}
 /** Drives Settings keeps by name, newest first, each with one button that forgets it. */
 function DriveList({ title, icon, testId, empty, drives, action, act }: { title: string; icon: LucideIcon; testId: string; empty: string; drives: { id: string; name: string; at: string; note: string; details?: ReactNode }[]; action: { icon: LucideIcon; label: string; name: (drive: string) => string }; act: Dispatch }) {
   const sorted = [...drives].sort((a, b) => b.at.localeCompare(a.at));
@@ -1637,17 +1649,22 @@ export function SkippedFilesNotice({ inventory }: { inventory: Inventory }) {
     skipped > 0 && t("{count} unknown files skipped", { count: formatNumber(skipped) }),
     copied > 0 && t("{count} unknown files copied to other folders", { count: formatNumber(copied) }),
   ].filter(Boolean).join(' · ');
-  return <details className="skipped-files" data-testid="skipped-files">
-    <summary><Icon icon={Info} size={14} /><span>{summary}</span><Icon icon={ChevronDown} size={14} /></summary>
-    <div className="skipped-files-content">
+  return <FilesNote summary={summary} testId="skipped-files">
       {systemKinds.length > 0 && <div><h4>{t("Camera system files")}</h4><p>{t("Index files the camera writes. Not needed.")}</p><dl>{systemKinds.map(kind => <div key={`${kind.vendor}-${kind.label}`}><dt>{kind.label}<small>{kind.vendor}</small></dt><dd>{formatNumber(kind.count)}</dd></div>)}</dl></div>}
-      {empty > 0 && <div><h4>{t(message('inventory.emptyFile'))}</h4><dl>{(inventory.skipped ?? []).filter(item => item.reason === 'empty').slice(0, 20).map(item => <div key={item.path}><dt>{basename(item.path)}</dt></div>)}</dl></div>}
-      {emptyPrimary.length > 0 && <div><h4>{t(message('inventory.emptyPrimaryFile'))}</h4><dl>{emptyPrimary.slice(0, 20).map(item => <div key={item.path}><dt>{basename(item.path)}</dt></div>)}</dl></div>}
+      {empty > 0 && <div><h4>{t(message('inventory.emptyFile'))}</h4><dl>{fileNames((inventory.skipped ?? []).filter(item => item.reason === 'empty'))}</dl></div>}
+      {emptyPrimary.length > 0 && <div><h4>{t(message('inventory.emptyPrimaryFile'))}</h4><dl>{fileNames(emptyPrimary)}</dl></div>}
       {unknown.length > 0 && <div><h4>{t("Unknown files")}</h4><p>{t("Not photos or videos. Change this in Settings.")}</p><dl>{Object.entries(inventory.unknownExtensions).sort(([, a], [, b]) => b - a).map(([extension, count]) => <div key={extension}><dt className="extension-name">{extension ? `.${extension}` : t("No extension")}</dt><dd>{formatNumber(count)}</dd></div>)}</dl></div>}
-    </div>
-  </details>;
+  </FilesNote>;
 }
 
+/** Files the app leaves out or sets aside: one line that opens to the details. */
+function FilesNote({ summary, testId, children }: { summary: string; testId?: string; children: ReactNode }) {
+  return <details className="skipped-files" data-testid={testId}>
+    <summary><Icon icon={Info} size={14} /><span>{summary}</span><Icon icon={ChevronDown} size={14} /></summary>
+    <div className="skipped-files-content">{children}</div>
+  </details>;
+}
+const fileNames = (files: { path: string }[]) => files.slice(0, 20).map(({ path }) => <div key={path}><dt>{basename(path)}</dt></div>);
 function SourceMediaSummary({ source, inventory, scanning }: { source: Source; inventory?: Inventory; scanning?: boolean }) {
   const { t, formatNumber, formatBytes: bytes } = useTranslation();
   const summary = useMemo(() => {
@@ -1685,7 +1702,7 @@ function VideoFolder({ state, act, index, configure, busy, compact = false }: { 
   return <div className="destination-video-folder" data-testid={`destination-video-folder-${index}`}>
     <div className="destination-drive"><Icon icon={Film} size={24} /><h3>{path ? basename(path) : t("Choose a video folder")}</h3></div>
     {path && <small className="destination-folder-kind">{t("Video folder")}</small>}
-    {path ? <p className="destination-path" title={path}><bdi>{path}</bdi></p> : <p className="destination-path"><bdi>{t("Videos go to a folder you choose, on this drive or another.")}</bdi></p>}
+    <p className="destination-path" title={path || undefined}><bdi>{path || t("Videos go to a folder you choose, on this drive or another.")}</bdi></p>
     {path && otherDrive && <DestinationCapacity status={status} />}
     {path && status?.available === false && <div className="destination-health offline"><Icon icon={CircleAlert} size={13} /><span>{t("Reconnect this drive before importing.")}</span></div>}
     <div className="destination-buttons">{configure && <Button icon={path ? FolderOpen : Plus} kind={path ? 'secondary' : 'primary'} disabled={busy} data-testid={`choose-video-folder-${index}`} onClick={() => act({ type: 'chooseDestination', index, kind: 'videos' })}>{path ? t("Change…") : t("Choose video folder…")}</Button>}<div className="destination-check-actions">{path && <Button kind="quiet" icon={ExternalLink} aria-label={t("Show video folder in file manager")} title={t("Show in file manager")} onClick={() => act({ type: 'reveal', path })} />}</div></div>
@@ -1701,7 +1718,7 @@ export function DestinationBay({ state, act, onLibrary, configure = false }: { o
     const status = state.destinationStatus?.find(item => item.path === path);
     const busy = state.jobs.some(job => isRunning(job)) || !!state.review || !!state.busyReview;
     const wait = state.blocked?.backupCheck;
-    return <section className="destination-slot" key={index} {...(path ? { 'data-destination-path': path } : {})}><div className="destination-slot-label"><span className="destination-number">{index + 1}</span><span>{index === 0 ? t("First destination") : t("Second destination")}</span><span className={`connection-dot ${path && status?.available !== false ? 'connected' : ''}`} aria-label={!path ? t("Not selected") : status?.available === false ? t("Offline") : t("Selected")} /></div><div className="destination-drive"><Icon icon={videoRoot ? FileImage : HardDrive} size={30} /><h3>{path ? basename(path) : t(videoRoot ? "Choose a photo folder" : "Choose a backup folder")}</h3></div>{videoRoot && path && <small className="destination-folder-kind">{t("Photo folder")}</small>}{path ? <p className="destination-path" title={path}><bdi>{path}</bdi></p> : <p className="destination-path"><bdi>{t("A folder on any drive for your verified copies.")}</bdi></p>}{path && <><DestinationCapacity status={status} />{state.driveActivity?.[path] && <DriveActivityMeter activity={state.driveActivity[path]} />}<div className={`destination-health ${status?.available === false ? 'offline' : ''}`}><Icon icon={status?.available === false ? CircleAlert : CheckCircle2} size={13} /><span>{status?.available === false ? t("Reconnect this drive before importing.") : status?.available ? t("Destination available") : t("Checking destination…")}</span></div></>}{path && state.misplacedProgress?.[path] && <PlanningProgress progress={state.misplacedProgress[path]} label={t("Checking the backup folder")} />}{path && !state.misplacedFiles?.[path]?.missing && (state.misplacedFiles?.[path]?.count ?? 0) > 0 && <div className="destination-misplaced" data-testid="destination-misplaced"><Icon icon={CircleAlert} size={13} /><span>{misplacedText(state.misplacedFiles![path].count, t, formatNumber)}</span>{configure && onLibrary && <Button kind="quiet" onClick={onLibrary}>{t("Open in Library")}</Button>}</div>}{path && state.misplacedFiles?.[path]?.missing && !state.misplacedProgress?.[path] && <p className="destination-note" data-testid="destination-folder-missing" role="status">{t("No backup folder yet. The first import creates it.")}</p>}{path && wait && !state.misplacedFiles?.[path] && !state.misplacedProgress?.[path] && status?.available && <small className="destination-note" role="status">{t(message(wait))}</small>}<div className="destination-buttons">{configure && <Button icon={path ? FolderOpen : Plus} kind={path ? 'secondary' : 'primary'} disabled={busy} onClick={() => act({ type: 'chooseDestination', index })}>{path ? t("Change…") : t("Choose location…")}</Button>}<div className="destination-check-actions">{path && <RevealDestination index={index} path={path} act={act} />}</div></div>{videoRoot && path && <VideoFolder state={state} act={act} index={index} configure={configure} busy={busy} />}{configure && index === 1 && path && <Button kind="quiet" icon={Trash2} className="remove-destination" disabled={busy} onClick={() => act({ type: 'removeDestination', index })}>{t("Remove destination")}</Button>}</section>;
+    return <section className="destination-slot" key={index} {...(path ? { 'data-destination-path': path } : {})}><div className="destination-slot-label"><span className="destination-number">{index + 1}</span><span>{index === 0 ? t("First destination") : t("Second destination")}</span><span className={`connection-dot ${path && status?.available !== false ? 'connected' : ''}`} aria-label={!path ? t("Not selected") : status?.available === false ? t("Offline") : t("Selected")} /></div><div className="destination-drive"><Icon icon={videoRoot ? FileImage : HardDrive} size={30} /><h3>{path ? basename(path) : t(videoRoot ? "Choose a photo folder" : "Choose a backup folder")}</h3></div>{videoRoot && path && <small className="destination-folder-kind">{t("Photo folder")}</small>}<p className="destination-path" title={path || undefined}><bdi>{path || t("A folder on any drive for your verified copies.")}</bdi></p>{path && <><DestinationCapacity status={status} />{state.driveActivity?.[path] && <DriveActivityMeter activity={state.driveActivity[path]} />}<div className={`destination-health ${status?.available === false ? 'offline' : ''}`}><Icon icon={status?.available === false ? CircleAlert : CheckCircle2} size={13} /><span>{status?.available === false ? t("Reconnect this drive before importing.") : status?.available ? t("Destination available") : t("Checking destination…")}</span></div></>}{path && state.misplacedProgress?.[path] && <PlanningProgress progress={state.misplacedProgress[path]} label={t("Checking the backup folder")} />}{path && !state.misplacedFiles?.[path]?.missing && (state.misplacedFiles?.[path]?.count ?? 0) > 0 && <div className="destination-misplaced" data-testid="destination-misplaced"><Icon icon={CircleAlert} size={13} /><span>{misplacedText(state.misplacedFiles![path].count, t, formatNumber)}</span>{configure && onLibrary && <Button kind="quiet" onClick={onLibrary}>{t("Open in Library")}</Button>}</div>}{path && state.misplacedFiles?.[path]?.missing && !state.misplacedProgress?.[path] && <p className="destination-note" data-testid="destination-folder-missing" role="status">{t("No backup folder yet. The first import creates it.")}</p>}{path && wait && !state.misplacedFiles?.[path] && !state.misplacedProgress?.[path] && status?.available && <small className="destination-note" role="status">{t(message(wait))}</small>}<div className="destination-buttons">{configure && <Button icon={path ? FolderOpen : Plus} kind={path ? 'secondary' : 'primary'} disabled={busy} onClick={() => act({ type: 'chooseDestination', index })}>{path ? t("Change…") : t("Choose location…")}</Button>}<div className="destination-check-actions">{path && <RevealDestination index={index} path={path} act={act} />}</div></div>{videoRoot && path && <VideoFolder state={state} act={act} index={index} configure={configure} busy={busy} />}{configure && index === 1 && path && <Button kind="quiet" icon={Trash2} className="remove-destination" disabled={busy} onClick={() => act({ type: 'removeDestination', index })}>{t("Remove destination")}</Button>}</section>;
   })}</div></aside>;
 }
 
@@ -1774,8 +1791,8 @@ export function PerformanceSettings({ state, act }: { state: AppState; act: Disp
   const threads = p.maxCpuThreads, memory = p.memoryLimitMB;
   const atDefaults = !use || (threads === use.defaultThreads && memory === use.defaultMemoryMB);
   return <>
-    <div className="settings-row"><label htmlFor="settings-cpu-threads">{t("CPU threads")}</label><div className="text-size-control"><input id="settings-cpu-threads" data-testid="settings-cpu-threads" type="range" min={1} max={cores} step={1} value={Math.min(threads, cores)} onChange={event => act({ type: 'preferences', patch: { maxCpuThreads: Number(event.target.value) } })} /><strong>{t("{count} threads", { count: formatNumber(threads) })}</strong></div><p className="settings-row-note">{t("The most threads each kind of work (checksums, reading photo details, thumbnails) uses at once; it is a limit per task, not a total. Lower it to keep the Mac responsive. Applies to the next import; file reading adjusts after you restart the app.")}</p></div>
-    <div className="settings-row"><label htmlFor="settings-memory-limit">{t("Memory limit")}</label><div className="text-size-control"><input id="settings-memory-limit" data-testid="settings-memory-limit" type="range" min={512} max={memoryMax} step={256} value={Math.min(memory, memoryMax)} onChange={event => act({ type: 'preferences', patch: { memoryLimitMB: Number(event.target.value) } })} /><strong>{t("{count} MB", { count: formatNumber(memory) })}</strong></div><p className="settings-row-note">{t("A soft budget for buffers, caches and the app itself. Near the limit new files wait for running ones; nothing is stopped. Applies to the next import.")}</p></div>
+    <RangeSetting id="settings-cpu-threads" testId="settings-cpu-threads" label={t("CPU threads")} min={1} max={cores} step={1} value={Math.min(threads, cores)} shown={t("{count} threads", { count: formatNumber(threads) })} onChange={maxCpuThreads => act({ type: 'preferences', patch: { maxCpuThreads } })} note={t("The most threads each kind of work (checksums, reading photo details, thumbnails) uses at once; it is a limit per task, not a total. Lower it to keep the Mac responsive. Applies to the next import; file reading adjusts after you restart the app.")} />
+    <RangeSetting id="settings-memory-limit" testId="settings-memory-limit" label={t("Memory limit")} min={512} max={memoryMax} step={256} value={Math.min(memory, memoryMax)} shown={t("{count} MB", { count: formatNumber(memory) })} onChange={memoryLimitMB => act({ type: 'preferences', patch: { memoryLimitMB } })} note={t("A soft budget for buffers, caches and the app itself. Near the limit new files wait for running ones; nothing is stopped. Applies to the next import.")} />
     <div className="settings-row"><span className="performance-readout" data-testid="performance-readout" role="status">{use ? t("Limit {threads} threads per task · {used} MB of {limit} MB budget", { threads: formatNumber(use.threads), used: formatNumber(use.memoryMB), limit: formatNumber(use.limitMB) }) : ''}</span><Button kind="quiet" icon={RotateCcw} data-testid="performance-reset" disabled={atDefaults} onClick={() => use && act({ type: 'preferences', patch: { maxCpuThreads: use.defaultThreads, memoryLimitMB: use.defaultMemoryMB } })}>{t("Reset to defaults")}</Button></div>
     {use?.warning && <Note className="source-notice" data-testid="memory-warning">{t("Memory use is above the limit. New files wait until it drops; running work continues.")}</Note>}
   </>;
@@ -2097,13 +2114,10 @@ export function ProblemFilesReview({ review, act, busy = false }: { review: Pick
     !organizing && t("{count} problem files are skipped and not copied", { count: formatNumber(problems.length) }),
   ].filter(Boolean).join(' · ');
   return <section className="problem-files" data-testid="problem-files">
-    <details className="skipped-files">
-      <summary><Icon icon={Info} size={14} /><span>{summary}</span><Icon icon={ChevronDown} size={14} /></summary>
-      <div className="skipped-files-content">
+    <FilesNote summary={summary}>
         <div><dl>{groups.map(item => <div key={item.group}><dt>{groupName(item.group)}</dt><dd>{formatNumber(item.count)}</dd></div>)}</dl></div>
         <div><dl>{shown.map(item => <div key={item.path}><dt>{item.relative}</dt><dd>{reasonName(item.reason)}</dd></div>)}</dl>{problems.length > shown.length && <p>{t("and {count} more", { count: formatNumber(problems.length - shown.length) })}</p>}</div>
-      </div>
-    </details>
+    </FilesNote>
     {organizing && review.destinationIndex !== undefined && <div data-testid="collect-problem-files-review"><Switch checked={review.collectProblemFiles !== false} disabled={busy} onChange={collectProblemFiles => act({ type: 'previewOrganization', destinationIndex: review.destinationIndex!, collectProblemFiles, ...(review.scope === 'backup' ? { scope: 'backup' as const } : {}) })} label={t("Collect problem files")} detail={t("Move 0-byte files and their companions into Broken files, beside the library. Undo puts them back.")} /></div>}
   </section>;
 }
