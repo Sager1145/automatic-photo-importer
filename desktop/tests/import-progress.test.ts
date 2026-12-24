@@ -14,10 +14,11 @@ import {ImportDashboard,ImportDesk} from '../renderer/RootApp';
 import {cardFraction} from '../renderer/progress';
 import type {AppState,Job,Progress} from '../shared';
 import {configureOrganizationRecovery} from '../core/index';
-import { defaultPreferences } from '../preferences';
+import { planOptions } from './fixtures/plans';
+import { uiPreferences } from './fixtures/ui';
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async()=>({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 async function fixture(t:test.TestContext){
  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'import-progress-')));
@@ -99,7 +100,7 @@ test('the copy first reports the check of existing destination files, then copie
 });
 
 const source={id:'card',name:'Untitled',path:'/Volumes/Untitled/photobackup',transport:'folder' as const,selected:true};
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A006']});
 const job=(progress:Progress,phase:Job['phase']='verifying'):Job=>({id:'j',source,phase,errors:[],backup:false,progress});
 const state=(value:Job):AppState=>({preferences,sources:[source],jobs:[value],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()});
 const desk=(value:Job)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:createElement(ImportDesk,{state:state(value),act:()=>{},inspect:()=>{},onOrganization:()=>{},onSettings:()=>{}})}));

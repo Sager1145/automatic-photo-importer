@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {inventory} from '../core';
 import {FOLDER_KEY_PROVES_NAMES} from '../core/inventory';
+import {planOptions} from './fixtures/plans';
 
 // Folders a reused listing reads again: on macOS and Linux only the changed ones; on Windows also the unchanged
 // ones it walks, whose names are compared (their files are still not looked at again). See FOLDER_KEY_PROVES_NAMES.
@@ -72,7 +73,7 @@ test('a file rewritten in place after the scan is re-read with its folder in the
  const {syncBuiltinESMExports}=await import('node:module');syncBuiltinESMExports();
  const {plan}=await import('../core');
  const read:string[]=[];
- const {plans:[transfer],listing}=await plan(source,[root],{backup:false as const,template:'{year}',layout:'flat' as const,unknownRules:{},reuse:scan.listing},async file=>{read.push(file);return {fields:{}};});
+ const {plans:[transfer],listing}=await plan(source,[root],planOptions({template:'{year}',reuse:scan.listing}),async file=>{read.push(file);return {fields:{}};});
  t.mock.restoreAll();syncBuiltinESMExports();
  assert.equal(transfer!.entries.find(entry=>entry.source===photo)!.size,Buffer.byteLength('a longer rewritten photo'));
  assert.deepEqual(listed.filter(folder=>!folder.startsWith('..')).sort(),relisted(['DCIM'],['','MISC','DCIM']),'only the stale file\'s folder is read again');
@@ -125,7 +126,7 @@ test('a file emptied in place after the scan is not planned from the old listing
  const scan=await inventory(source,{});
  await fs.writeFile(photo,'');
  const {plan}=await import('../core');
- const {plans:[transfer],failures}=await plan(source,[root],{backup:false,template:'{year}',layout:'flat' as const,unknownRules:{},reuse:scan.listing,skipErrors:true},async()=>({fields:{}}));
+ const {plans:[transfer],failures}=await plan(source,[root],planOptions({template:'{year}',reuse:scan.listing,skipErrors:true}),async()=>({fields:{}}));
  assert.ok(!transfer!.entries.some(entry=>entry.source===photo),'an empty file is never imported');
  assert.ok(failures.some(failure=>failure.path===photo),'it is reported as changed');
 });

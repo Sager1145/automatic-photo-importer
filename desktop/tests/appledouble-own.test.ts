@@ -11,11 +11,12 @@ import { emptyAppleDoubleReport } from '../core/appledouble';
 import { removeEmptiedFolders } from '../core/redundant-folders';
 import { bookkeepingSidecar, labelledSidecar, sidecarsUnder, simulateMacSidecars } from './fixtures/mac-sidecars';
 import type { Metadata } from '../shared';
+import { planOptions } from './fixtures/plans';
+import { exists } from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
-const importOptions={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
+const importOptions=planOptions();
 async function temp(t:test.TestContext,prefix:string){
   const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),prefix)));
   t.after(()=>fs.rm(base,{recursive:true,force:true}));

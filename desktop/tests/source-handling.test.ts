@@ -15,9 +15,10 @@ import {DeleteOriginals,OriginalsConfirm} from '../renderer/RootApp';
 import {nextConfirmStep} from '../renderer/ui';
 import type {Job,Metadata} from '../shared';
 import {slash} from './fixtures/os';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{}};
+const options=planOptions({layout:'format' as const});
 const metadata=async():Promise<Metadata>=>({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 
 async function imported(t:test.TestContext){

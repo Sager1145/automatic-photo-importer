@@ -6,9 +6,9 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {I18nProvider} from '../renderer/i18n';
 import {ImportDashboard,SidebarDestinations,destinationReadiness} from '../renderer/RootApp';
 import type {AppState} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A']});
 const state=(destinationStatus:AppState['destinationStatus']):AppState=>({preferences,sources:[],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),destinationStatus});
 const dashboard=(value:AppState)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:createElement(ImportDashboard,{state:value,act:()=>{}})}));
 const offlineText='A destination is offline. Reconnect it to import.';

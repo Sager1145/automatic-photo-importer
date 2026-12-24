@@ -11,10 +11,11 @@ import {EtaTracker,stampEstimates} from '../eta';
 import {I18nProvider,languages} from '../renderer/i18n';
 import {ImportDashboard,ImportDesk,OrganizationCard} from '../renderer/RootApp';
 import type {AppState,Job,Progress} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
+import { planOptions } from './fixtures/plans';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/b'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}} as AppState['preferences'];
+const preferences:AppState['preferences']=uiPreferences({destinations:['/b']}) as AppState['preferences'];
 const card={id:'card',name:'Card',path:'/Volumes/CARD',transport:'storage' as const,selected:true,total:128e9,free:40e9};
 const base:Progress={completed:0,total:1000,bytes:0,totalBytes:10e9,speed:0,file:'A.NEF'};
 
@@ -114,7 +115,7 @@ test('real transfers report bytes while copying and rename steps report files, n
  for(const name of ['C.JPG','D.JPG'])await fs.writeFile(path.join(library,'incoming',name),'original '+name);
  const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
  const events:Progress[]=[];
- const {plans}=await core.plan(source,[destination],{backup:false as const,template:'{camera}',layout:'flat',unknownRules:{}},metadata);
+ const {plans}=await core.plan(source,[destination],planOptions({template:'{camera}'}),metadata);
  await core.executeMany(plans,undefined,(_index,progress)=>events.push(progress));
  const copying=events.filter(event=>event.phase==='copying'&&event.bytes>0);
  assert.ok(copying.length>0&&copying.every(event=>event.speed>0),'copying events carry bytes and speed');

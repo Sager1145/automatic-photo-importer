@@ -10,6 +10,7 @@ import {normalizePreferences,defaultPreferences} from '../preferences';
 import {openReceiptsFor,stagingFor} from './fixtures/receipts';
 import {allowRead,denyRead,DENIED,slash} from './fixtures/os';
 import {configureOrganizationRecovery} from '../core/index';
+import {planOptions} from './fixtures/plans';
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
 /** Destination files without the app's data folder; that folder must hold no staged copy and no open receipt. */
@@ -69,7 +70,7 @@ async function unreadableJpg(t:test.TestContext){
 
 // Metadata is read between two identity checks; a file rewritten then has changed mid-plan.
 const changing=(source:string)=>async(file:string)=>{if(path.basename(file)==='b.jpg')await fs.appendFile(path.join(source,'b.jpg'),'more');return {fields:{},camera:'Cam',date:'2024-05-06T07:08:09'};};
-const photos={backup:false as const,template:'{year}',layout:'flat' as const,unknownRules:{}};
+const photos=planOptions({template:'{year}'});
 
 test('a file that changes during planning stops the plan when skipping is off',async t=>{
  const f=await fixture(t,['a.jpg','b.jpg','c.jpg']);

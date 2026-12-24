@@ -5,9 +5,10 @@ import path from 'node:path';
 import os from 'node:os';
 import {plan,execute,configureOrganizationRecovery} from '../core/index';
 import type {Metadata} from '../shared';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 const FILES=6;
 

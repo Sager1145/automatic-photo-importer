@@ -4,9 +4,9 @@ import assert from 'node:assert/strict';
 import {ErrorLog,clearErrors,driveName,gatherErrors} from '../error-log';
 import {text} from '../messages';
 import type {AppState,Job} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({textScale:1,destinations:['/Volumes/A006']});
 const untitled={id:'untitled',name:'Untitled',path:'/Volumes/Untitled',transport:'storage' as const};
 const folder={id:'folder',name:'photobackup',path:'/Volumes/A006/photobackup',transport:'folder' as const};
 const job=(extra:Partial<Job>):Job=>({id:'j1',source:untitled,phase:'error',errors:[],backup:false,...extra});

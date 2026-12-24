@@ -23,12 +23,13 @@ import {I18nProvider} from '../renderer/i18n';
 import {stagePathFor,openReceiptsFor} from './fixtures/receipts';
 import {journalFolderFor,organizeAs} from './fixtures/records';
 import type {Action,Job,JobLeftovers,Metadata} from '../shared';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 const lstat=(file:string)=>fs.lstat(file,{bigint:true});
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 const scopeOf=(job:string):RunScope=>({job,...runTrace(job)??{roots:[],journals:[],temporary:[]}});
 
 let logger:Logger|undefined;

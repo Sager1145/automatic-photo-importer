@@ -7,6 +7,7 @@ import {syncBuiltinESMExports} from 'node:module';
 import * as core from '../core/index';
 import {organizeByCopy} from './fixtures/records';
 import type {DestinationOutcome} from '../core/destinations';
+import {planOptions} from './fixtures/plans';
 
 // Each file is read whole, so reads are counted in whole files: what each flow reads, by role.
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
@@ -43,7 +44,7 @@ function simulateExfat(t:test.TestContext,drive:string){
  t.after(()=>{t.mock.restoreAll();syncBuiltinESMExports();});
 }
 
-const organizing={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const organizing=planOptions({layout:'format' as const,reorganize:true as const});
 const sony=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 const recovery=(file:string)=>file.includes(`${path.sep}Photo Importer Data${path.sep}Organizations${path.sep}`);
 

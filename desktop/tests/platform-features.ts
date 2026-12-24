@@ -45,6 +45,7 @@ import { PREVIEW_SIZES, type Thumbnail } from '../shared';
 import { deflateSync, crc32 } from 'node:zlib';
 import { activityTargets, type DriveSampler } from '../platform/drive-activity';
 import type { StorageMedia } from '../core/storage-media';
+import { planOptions } from './fixtures/plans';
 
 export type Platform = 'darwin' | 'win32' | 'linux';
 export interface PlatformProfile {
@@ -290,7 +291,7 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
       await put(join(library, '2026', '202610', 'ILCE-7M4', 'DSC00003.JPG'), 'same');
       await put(join(source, 'A', 'dsc00003.jpg'), 'same'); await put(join(source, 'B', 'IMG_0001.JPG'), 'first'); await put(join(source, 'C', 'img_0001.jpg'), 'second');
       const metadata = async () => ({ fields: {}, camera: 'ILCE-7M4', date: '2026-10-25T10:00:00' });
-      const { plans } = await plan(source, [library], { backup: false, everyFile: true, template: '{year}/{yyyymm}/{camera}', layout: 'flat', unknownRules: {} }, metadata);
+      const { plans } = await plan(source, [library], planOptions({everyFile:true}), metadata);
       assert.deepEqual((await execute(plans[0]!)).errors, []);
       const written = (await readdir(library, { recursive: true, withFileTypes: true })).filter(entry => entry.isFile() && !entry.parentPath.includes('Photo Importer Data')).map(entry => posixRelative(library, join(entry.parentPath, entry.name)));
       const folders = Map.groupBy(written, file => pathKey(file));
@@ -314,7 +315,7 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
       await put(join(folder, 'DSC00003.JPG'), 'same'); await put(join(folder, 'dsc00004.jpg'), 'library'); await put(join(folder, 'DSC00005.JPG'), 'replaced');
       await put(join(source, 'DCIM', 'dsc00003.jpg'), 'same'); await put(join(source, 'DCIM', 'DSC00004.JPG'), 'card'); await put(join(source, 'DCIM', 'dsc00005.jpg'), 'replaced');
       const metadata = async () => ({ fields: {}, camera: 'ILCE-7M4', date: '2026-10-25T10:00:00' });
-      const { plans: [transfer] } = await plan(source, [library], { backup: false, template: '{year}/{yyyymm}/{camera}', layout: 'flat', unknownRules: {} }, metadata);
+      const { plans: [transfer] } = await plan(source, [library], planOptions(), metadata);
       const book = new ConflictBook(), byId = new Map(transfer!.entries.map(entry => [entry.id, entry]));
       assert.deepEqual((await execute(transfer!, undefined, undefined, { onFileOutcome: outcome => { book.note(outcome, byId.get(outcome.entryId), transfer!, 0); } })).errors, []);
       // The same photo is one conflict, at the library's own name; the other photo was copied under a conflict name, unasked.
@@ -480,7 +481,7 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
       assert.ok(camera.root.startsWith(profile.cameraFolder + sep));
       const looked: string[] = [];
       const metadata = async (file: string) => { looked.push(posixRelative(camera.root, file)); return { fields: {}, camera: 'NIKON Z f', date: '2026-10-25T10:00:00' }; };
-      const { plans } = await plan(camera.root, [library], { backup: false, template: '{year}/{yyyymm}/{camera}', layout: 'flat', unknownRules: {}, duplicates: true }, metadata);
+      const { plans } = await plan(camera.root, [library], planOptions({duplicates:true}), metadata);
       const entries = plans[0]!.entries, name = (entry: { source: string }) => posixRelative(camera.root, entry.source);
       // The one already in the library is confirmed by content and never looked at again; only the new ones are routed.
       assert.deepEqual(looked.sort(), ['Slot 1/DCIM/100NZ_F/DSC_0002.NEF', 'Slot 2/DCIM/100NZ_F/DSC_0003.JPG']);
@@ -516,7 +517,7 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
     try {
       const root = join(base, 'backup'), other = join(base, 'other.partial');
       await mkdir(root); await writeFile(other, 'x');
-      const [transfer] = (await plan(camera.root, [root], { backup: false, template: '{year}/{camera}', layout: 'flat', unknownRules: {} }, async () => ({ camera: 'Nikon Z f', date: '2024-02-03T12:00:00Z', fields: {} }))).plans;
+      const [transfer] = (await plan(camera.root, [root], planOptions({template:'{year}/{camera}'}), async () => ({ camera: 'Nikon Z f', date: '2024-02-03T12:00:00Z', fields: {} }))).plans;
       const staging = await storeFolder(await storeFor(root), IMPORTS, STAGING);
       await withJob('feature-job', async () => {
         const staged = join(staging, `${randomUUID()}.partial`); await writeFile(staged, Buffer.alloc(1000, 1));
@@ -641,7 +642,7 @@ export const FEATURES: Record<string, (profile: PlatformProfile, t: TestContext)
       // The probe finds a file this process holds.
       const held = await open(first, 'r');
       try { assert.deepEqual(await profile.heldOpen(root), [first], 'the probe finds an open file'); } finally { await held.close(); }
-      const metadata = async () => ({ fields: {}, camera: 'ILCE-7M4', date: '2026-10-25T10:00:00' }), options = { backup: false as const, template: '{year}/{yyyymm}/{camera}', layout: 'flat' as const, unknownRules: {} };
+      const metadata = async () => ({ fields: {}, camera: 'ILCE-7M4', date: '2026-10-25T10:00:00' }), options = planOptions();
       const stop = new AbortController();
       await withJob('feature-release', async () => {
         const { plans: [transfer] } = await plan(card, [library], options, metadata);

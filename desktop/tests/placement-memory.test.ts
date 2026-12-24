@@ -10,8 +10,9 @@ import { ruleOptions, rulesScope } from '../routing-options';
 import { defaultPreferences } from '../preferences';
 import type { Metadata } from '../shared';
 import { slash, unixPermissions } from './fixtures/os';
+import { planOptions } from './fixtures/plans';
 
-const options = {backup:false as const, template:'{year}/{yyyymm}/{camera}', layout:'format' as const, unknownRules:{}};
+const options = planOptions({layout:'format' as const});
 const scopeOf = (template:string) => rulesScope(ruleOptions({...defaultPreferences, template, mediaLayout:'format', unknownRules:{}}));
 async function fixture(t:test.TestContext) {
   const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'photo-placement-')));

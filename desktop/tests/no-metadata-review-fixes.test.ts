@@ -11,9 +11,11 @@ import {validNoMetadataFolder} from '../no-metadata';
 import type {Metadata} from '../shared';
 import {slash} from './fixtures/os';
 import {parts} from './fixtures/edge';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const base={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const base=planOptions();
 async function fixture(t:test.TestContext){
   const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'no-metadata-fixes-')));
   t.after(()=>fs.rm(root,{recursive:true,force:true}));
@@ -23,7 +25,6 @@ async function fixture(t:test.TestContext){
   const put=async(dir:string,relative:string,contents='x')=>{const file=path.join(dir,relative);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,contents);await fs.utimes(file,new Date('2020-01-01T12:00:00'),new Date('2020-01-01T12:00:00'));return file;};
   return {root,source,library,unknown,put};
 }
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 const entries=(found:Awaited<ReturnType<typeof plan>>)=>found.plans.flatMap(item=>parts(item).flatMap(part=>part.entries));
 const names=(found:Awaited<ReturnType<typeof plan>>)=>entries(found).map(entry=>path.basename(entry.source)).sort();
 const known:Metadata={camera:'Cam',date:'2022-05-06T12:00:00Z',fields:{}};

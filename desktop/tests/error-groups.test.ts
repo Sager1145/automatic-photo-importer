@@ -8,9 +8,9 @@ import {createStateChannel} from '../state-channel';
 import {message,text} from '../messages';
 import {createTranslator,languages} from '../renderer/i18n';
 import {MAX_GROUP_ITEMS,type AppState,type ExecutionIssue,type Job} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({textScale:1,destinations:['/Volumes/A006']});
 const card={id:'card',name:'Card',path:'/Volumes/Card',transport:'storage' as const};
 const newJob=(extra:Partial<Job>={}):Job=>({id:'j1',source:card,phase:'complete',errors:[],backup:false,...extra});
 const state=(jobs:Job[]):AppState=>({preferences,sources:[card],jobs,history:[],platform:'darwin',organizeOptions:freshOrganizeOptions()});

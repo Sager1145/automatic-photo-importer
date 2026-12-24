@@ -8,9 +8,9 @@ import {I18nProvider} from '../renderer/i18n';
 import {ImportDashboard,ImportDesk,PlanningProgress,SidebarSources} from '../renderer/RootApp';
 import {stepKind} from '../renderer/progress';
 import type {AppState,Job,Progress} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}} as AppState['preferences'];
+const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A006']}) as AppState['preferences'];
 const card={id:'card',name:'Card',path:'/Volumes/CARD',transport:'storage' as const,selected:true,total:128e9,free:40e9};
 const stateWith=(extra:Partial<AppState>):AppState=>({preferences,sources:[card],jobs:[],history:[],platform:'darwin',organizeOptions:freshOrganizeOptions(),...extra});
 const render=(node:ReturnType<typeof createElement>)=>renderToStaticMarkup(createElement(I18nProvider,{language:'en',children:node}));

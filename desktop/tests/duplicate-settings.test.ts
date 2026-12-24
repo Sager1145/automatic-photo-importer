@@ -15,6 +15,7 @@ import {acceptedPreferences,livePreferences} from '../settings-lock';
 import {I18nProvider,languages,createTranslator} from '../renderer/i18n';
 import {SettingsPage,DuplicateRemovalChoice,duplicateRemovalText} from '../renderer/RootApp';
 import type {AppState,Metadata,Review,Source} from '../shared';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
@@ -75,7 +76,7 @@ test('only a drive transfer has its setting tick the review box; a camera import
  assert.equal(policy.sourceAction,'copy');assert.equal(policy.releaseDuplicates,false);assert.equal(policy.removeEmptySourceFolders,false);
 });
 
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{}};
+const options=planOptions({layout:'format' as const});
 const metadata=async():Promise<Metadata>=>({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 /** A folder imported once; then a new file is added and it is imported again: three files are already in the library. */
 async function reimport(t:test.TestContext){

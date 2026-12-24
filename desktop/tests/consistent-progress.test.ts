@@ -15,10 +15,11 @@ import {I18nProvider,createTranslator,languages} from '../renderer/i18n';
 import {ImportDashboard,ImportDesk,LeftoverFiles,Organization,OrganizationRecoveryPanel,OrganizationCard,PlanningProgress,ScanProgress,SidebarSources,SidebarDestinations,ReviewPanel} from '../renderer/RootApp';
 import {progressCount,progressFraction} from '../renderer/progress';
 import type {AppState,Job,Progress} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
+import { planOptions } from './fixtures/plans';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/A006'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}} as AppState['preferences'];
+const preferences:AppState['preferences']=uiPreferences({destinations:['/Volumes/A006']}) as AppState['preferences'];
 const card={id:'card',name:'Card',path:'/Volumes/CARD',transport:'storage' as const,selected:true,total:128e9,free:40e9};
 const render=(node:ReturnType<typeof createElement>,language:typeof languages[number]='en')=>renderToStaticMarkup(createElement(I18nProvider,{language,children:node}));
 const base:Progress={completed:0,total:1000,bytes:0,totalBytes:10e9,speed:0,file:'A.NEF'};
@@ -231,7 +232,7 @@ test('the destination label shows only with several destinations',()=>{
 
 // ---- backend: the steps after the moves ----------------------------------------------------
 
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
+const options=planOptions({layout:'format' as const,reorganize:true as const});
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
 
 test('stashing the duplicates, closing the journal and releasing report their own steps with counts and files',async t=>{

@@ -6,6 +6,7 @@ import * as core from '../core/index';
 import {plan,execute,executeReorganization,configureOrganizationRecovery,type ImportRequest,type OrganizeRequest} from '../core/index';
 import type {Metadata} from '../shared';
 import {parts,put,temporary} from './fixtures/edge';
+import {exists} from './fixtures/files';
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
 // A library never holds a "Drive backups" folder. Files & folders imports file photos and videos into the library by date
@@ -31,7 +32,6 @@ async function files(folder:string):Promise<Record<string,string>> {
  }
  return found;
 }
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 
 test('Files & folders files photos by date and camera and every other file in the other-files folder, never in Drive backups',async t=>{
  const base=await temporary(t,'files-folders-'),source=path.join(base,'card'),root=path.join(base,'photobackup'),other=path.join(base,'photobackup-otherfiles');

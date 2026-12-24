@@ -9,10 +9,11 @@ import { promisify } from 'node:util';
 import { plan, execute, executeReorganization, configureOrganizationRecovery } from '../core/index';
 import { MessageError } from '../messages';
 import type { Metadata } from '../shared';
+import { planOptions } from './fixtures/plans';
 
 const run=promisify(execFile);
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Canon R6',date:'2022-05-06T12:00:00Z',fields:{}});
 
 async function exfat(t:test.TestContext):Promise<string|undefined> {

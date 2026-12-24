@@ -7,10 +7,10 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {I18nProvider,createTranslator,languages,translationCatalogs} from '../renderer/i18n';
 import {SidebarDestinations,destinationActivity} from '../renderer/RootApp';
 import type {AppState,Job,Progress} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
 
 const GB=1e9;
-const preferences={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/Volumes/BACKUP'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}} as AppState['preferences'];
+const preferences=uiPreferences({destinations:['/Volumes/BACKUP']}) as AppState['preferences'];
 const online=[{path:'/Volumes/BACKUP',available:true,total:2000*GB,free:800*GB}];
 const source=(id:string,name:string)=>({id,name,path:`/Volumes/${name}`,transport:'storage' as const,selected:true,total:128*GB,free:40*GB});
 const progress=(patch:Partial<Progress>={}):Progress=>({phase:'copying',completed:120,total:400,bytes:12*GB,totalBytes:40*GB,speed:150e6,file:'SECRET_NAME.NEF',...patch});

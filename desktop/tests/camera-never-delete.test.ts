@@ -13,11 +13,12 @@ import {sourcePolicy} from '../run-policy';
 import {offersOriginals} from '../source-eject';
 import {normalizePreferences} from '../preferences';
 import {classifyMounted,onCameraCard,parseWindowsVolumes,type MountedVolume} from '../platform/volumes';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 core.configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 const metadata=async()=>({camera:'Sony',date:'2024-02-03',fields:{}});
-const organize={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{},reorganize:true as const};
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
+const organize=planOptions({layout:'format' as const,reorganize:true as const});
 
 async function folder(t:test.TestContext,name:string){
  const root=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),name)));

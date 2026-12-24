@@ -9,13 +9,14 @@ import type { Metadata } from '../shared';
 import {organizeByCopy} from './fixtures/records';
 import {openReceiptsFor,stagingFor} from './fixtures/receipts';
 import {fileSymlinks,linkFolder,slash} from './fixtures/os';
+import { planOptions } from './fixtures/plans';
 /** Directory listing without the destination checksum index, which every copy may refresh. */
 const visible=async(folder:string)=>(await fs.readdir(folder)).filter(name=>!name.startsWith('photo-importer-index'));
 
 
 async function plan(source:string,root:string,...args:Parameters<typeof planDestinations> extends [string,string[],...infer Rest]?Rest:never){return (await planDestinations(source,[root],...args)).plans[0]!;}
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options = {backup:false as const, template:'{year}/{yyyymm}/{camera}', layout:'format' as const, unknownRules:{}};
+const options = planOptions({layout:'format' as const});
 const metadata = async ():Promise<Metadata> => ({camera:'Sony A7',date:'2024-02-03T12:00:00Z',fields:{}});
 async function fixture(t:test.TestContext) {
   const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'photo-core-')));

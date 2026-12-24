@@ -5,11 +5,12 @@ import path from 'node:path';
 import {createHash} from 'node:crypto';
 import {plan,execute,configureOrganizationRecovery} from '../core';
 import {put,temporary} from './fixtures/edge';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('conflict-id-host-recovery-secret-32bytes');
 const camera='2024/202402/Fixture Camera';
 const metadata=async()=>({camera:'Fixture Camera',date:'2024-02-03',fields:{}});
-const rules={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const rules=planOptions();
 const sha=(content:string)=>createHash('sha256').update(content).digest('hex');
 const idOf=(members:Record<string,string>,compare:(a:string,b:string)=>number)=>createHash('sha256').update(JSON.stringify(Object.entries(members).map(([name,content])=>[name,sha(content)]).sort((a,b)=>compare(a[0]!,b[0]!)||compare(a[1]!,b[1]!)))).digest('hex').slice(0,16);
 const codepoint=(a:string,b:string)=>a<b?-1:a>b?1:0,locale=(a:string,b:string)=>a.localeCompare(b);

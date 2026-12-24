@@ -8,9 +8,10 @@ import { plan as planDestinations, execute, configureOrganizationRecovery } from
 import { EtaTracker, stampEstimates } from '../eta';
 import { RateMeter } from '../rate-meter';
 import type { AppState, Job, Metadata, Progress } from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
+import { planOptions } from './fixtures/plans';
 
-const preferences: AppState['preferences'] = { ...defaultPreferences, language:'en', appearance: 'system', textScale: 1.25, accent: 'coral', automatic: false, parallel: 2, destinations: ['/b'], copyMode: 'single', template: '{year}', mediaLayout: 'flat', videoTemplate: '', unknownRules: {} };
+const preferences: AppState['preferences'] = uiPreferences({destinations:['/b']});
 const card = { id: 'card', name: 'Card', path: '/Volumes/CARD', transport: 'storage' as const, selected: true, total: 128e9, free: 40e9 };
 const MB = 1e6;
 
@@ -252,7 +253,7 @@ test('verification reports the bytes it hashed as it reads, so a large file move
   const size = 6 * 1024 * 1024;
   await fs.writeFile(path.join(source, 'DSC0001.ARW'), Buffer.alloc(size, 7));
   const metadata = async (): Promise<Metadata> => ({ camera: 'Sony A7', date: '2024-02-03T12:00:00Z', fields: {} });
-  const planned = (await planDestinations(source, [root], { backup: false as const, template: '{year}/{yyyymm}/{camera}', layout: 'format', unknownRules: {} }, metadata)).plans[0]!;
+  const planned = (await planDestinations(source, [root], planOptions({layout:'format'}), metadata)).plans[0]!;
   const seen: Progress[] = [];
   const result = await execute(planned, undefined, progress => seen.push({ ...progress }));
   assert.deepEqual(result.errors, []);

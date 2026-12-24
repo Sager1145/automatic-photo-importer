@@ -7,9 +7,10 @@ import {inventory,plan,execute} from '../core';
 import type {Metadata,UnknownFileRule} from '../shared';
 import {configureOrganizationRecovery} from '../core/index';
 import {slash} from './fixtures/os';
+import {planOptions} from './fixtures/plans';
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
 
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const cameraRule={action:'camera' as const};
 async function fixture(t:test.TestContext){
  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'photo-unknown-camera-')));

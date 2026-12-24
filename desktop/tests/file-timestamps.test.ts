@@ -5,9 +5,10 @@ import path from 'node:path';
 import os from 'node:os';
 import {configureOrganizationRecovery,execute,executeReorganization,getOrganizationRecovery,plan,resumeOrganization} from '../core/index';
 import {organizeByCopy} from './fixtures/records';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'format' as const,unknownRules:{}};
+const options=planOptions({layout:'format' as const});
 const capture='2024-02-03T12:34:56.123+09:00';
 const captureMs=1706931296123;
 async function fixture(t:test.TestContext){

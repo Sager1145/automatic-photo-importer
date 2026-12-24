@@ -8,6 +8,7 @@ import {registerDestinations} from '../core/app-store';
 import {journalFolderFor,pointerFilesFor} from './fixtures/records';
 import {findResidue,cleanResidue} from '../core/residue';
 import type {Metadata} from '../shared';
+import {exists} from './fixtures/files';
 
 // The same organizations as the per-library tests, with the records at the configured destination (B=D): every
 // library beneath it shares one "Photo Importer Data" there, and nothing of the app is written in the libraries.
@@ -16,7 +17,6 @@ const metadata=async():Promise<Metadata>=>({camera:'Sony A7',date:'2026-10-03T12
 const base={backup:false as const,template:'{year}/{yyyymm}/{camera}',unknownRules:{}};
 const camera='2026/202610/Sony A7';
 const stopAfterFirstMove=()=>{const controller=new AbortController();return {signal:controller.signal,progress:(value:{step?:string;completed:number})=>{if(value.step==='moving'&&value.completed>=1)controller.abort();}};};
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 
 async function destination(t:test.TestContext){
  const folder=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'records-base-')));

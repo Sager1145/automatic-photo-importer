@@ -6,10 +6,11 @@ import os from 'node:os';
 import {plan,execute,configureOrganizationRecovery,edgesAgree,sameCapture,type FileOutcome} from '../core';
 import {dropDestinationIndexes} from '../core/destination-index';
 import type {DuplicateExif,Metadata} from '../shared';
+import {planOptions} from './fixtures/plans';
 
 configureOrganizationRecovery('quick-match-fixture-host-authentication-secret-32bytes');
 const SIZE=300*1024;
-const base={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{},quickMatch:true,quickSpotCheck:0};
+const base=planOptions({quickMatch:true,quickSpotCheck:0});
 const shot=(name:string):DuplicateExif=>({date:'2024:02:03 12:00:00.120',camera:'Sony A7',serial:'4711',shutterCount:String(name.length*100)});
 /** Every file reads as the same Sony shot of its name, unless `fingerprints` gives a path its own. */
 const metadataWith=(fingerprints:Map<string,DuplicateExif|undefined>=new Map())=>async(file:string):Promise<Metadata>=>{

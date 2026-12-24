@@ -11,9 +11,11 @@ import {safeComponent} from '../folder-template';
 import type {Metadata} from '../shared';
 import {slash} from './fixtures/os';
 import {parts} from './fixtures/edge';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const base={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const base=planOptions();
 // SNAP: nothing. NOCAM: a date but no camera. SHOT: a date and a known origin (Screenshots), no camera. BROKEN: cannot be read.
 const metadata=async(file:string):Promise<Metadata>=>{
   const name=path.basename(file);
@@ -31,7 +33,6 @@ async function fixture(t:test.TestContext){
   const put=async(dir:string,relative:string,contents:string)=>{const file=path.join(dir,relative);await fs.mkdir(path.dirname(file),{recursive:true});await fs.writeFile(file,contents);await fs.utimes(file,new Date('2020-01-01T12:00:00'),new Date('2020-01-01T12:00:00'));return file;};
   return {root,source,library,videos,put};
 }
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 const entries=(found:Awaited<ReturnType<typeof plan>>)=>found.plans.flatMap(item=>parts(item).flatMap(part=>part.entries));
 /** Every part of the first destination: the library, its video folder, and the other-files folder beside the library. */
 const executeAll=async(found:Awaited<ReturnType<typeof plan>>,options:Parameters<typeof execute>[3]={})=>{const errors:string[]=[];for(const part of parts(found.plans[0]!))errors.push(...(await execute(part,undefined,undefined,options)).errors);return {errors};};

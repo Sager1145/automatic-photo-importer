@@ -8,9 +8,9 @@ import {EtaTracker,overviewEta,stampEstimates,type EtaInput,type EtaContext} fro
 import {PriorStore} from '../eta-priors';
 import {deleteOriginals} from '../core/originals';
 import type {AppState,Job} from '../shared';
-import { defaultPreferences } from '../preferences';
+import { uiPreferences } from './fixtures/ui';
 
-const preferences:AppState['preferences']={...defaultPreferences, language:'en',appearance:'system',textScale:1.25,accent:'coral',automatic:false,parallel:2,destinations:['/b'],copyMode:'single',template:'{year}',mediaLayout:'flat',videoTemplate:'',unknownRules:{}};
+const preferences:AppState['preferences']=uiPreferences({destinations:['/b']});
 const card={id:'card',name:'Card',path:'/Volumes/CARD',transport:'storage' as const,selected:true,total:128e9,free:40e9};
 const context:EtaContext={kind:'import',destinations:1,verify:true};
 const drives={source:{id:'SRC-UUID',transport:'storage',fsType:'exfat',external:true},destinations:[{id:'DST-UUID',transport:'storage',fsType:'exfat',external:true}]};

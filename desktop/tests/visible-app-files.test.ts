@@ -11,9 +11,11 @@ import {ignoredName} from '../core/inventory';
 import {findResidue,cleanResidue} from '../core/residue';
 import {identity} from '../core/paths';
 import type {Metadata} from '../shared';
+import {planOptions} from './fixtures/plans';
+import {exists} from './fixtures/files';
 
 configureOrganizationRecovery('fixture-only-host-recovery-secret-32bytes');
-const options={backup:false as const,template:'{year}/{yyyymm}/{camera}',layout:'flat' as const,unknownRules:{}};
+const options=planOptions();
 const metadata=async():Promise<Metadata>=>({camera:'Nikon Z f',date:'2024-02-03T12:00:00Z',fields:{}});
 async function fixture(t:test.TestContext){
  const base=await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(),'visible-files-')));t.after(()=>fs.rm(base,{recursive:true,force:true}));
@@ -23,7 +25,6 @@ async function fixture(t:test.TestContext){
  return {base,source,root,data};
 }
 const dotted=async(root:string)=>(await fs.readdir(root,{recursive:true})).map(String).filter(name=>path.basename(name).startsWith('.'));
-const exists=(file:string)=>fs.lstat(file).then(()=>true,()=>false);
 const UUID_V4='11111111-1111-4111-8111-111111111111';
 
 /** Files directly in `folder` or beneath it that the app names photo-importer-* (records the earlier version kept beside media). */
